@@ -78,6 +78,10 @@ export interface SimulationParams {
   overlayRings: boolean;
   /** Overlay: the analytic critical curve (shadow edge, b = 3√3 M). */
   overlayCritical: boolean;
+  /** Orbiting hot spots: a few warm patches that make the rotation visible (a visual model, see physics/disk/hotSpots). */
+  hotSpots: boolean;
+  /** Visual rotation speed, × the default (0 = frozen). Not physical time: see DISK_VISUAL_SPIN. */
+  rotationSpeed: number;
   /** How the disk is coloured (artistic, physical blackbody, false-colour maps, redshift map). */
   colorScheme: ColorSchemeId;
   /** Slow camera drift; driven by simulation time, so pause and time multiplier affect it. */
@@ -95,7 +99,7 @@ export const GLOW_DEFAULT = 0.35;
 
 /** Disk annulus in M: inner edge at the ISCO (r = 6); the outer edge is a model choice. */
 export const DISK_OUTER_RADIUS = 30;
-/** Visual rotation speed multiplier: the ISCO orbit takes ≈ 20 s at 1× (the physical period at 4.3 × 10⁶ M☉ is ≈ 2.4 min). */
+/** Visual rotation speed at "1×": the ISCO orbit takes ≈ 20 s of simulation time (the physical period at 4.3 × 10⁶ M☉ is ≈ 33 min). */
 export const DISK_VISUAL_SPIN = 4.6;
 
 /** Allowed ranges of the numeric parameters — one source for the store, the sliders and shared-link parsing. */
@@ -107,6 +111,7 @@ export const PARAM_LIMITS = {
   doppler: [0, 1],
   glow: [0, 2],
   diskOuterRadius: [10, 40],
+  rotationSpeed: [0, 4],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const TIME_SCALES: readonly number[] = [0.25, 0.5, 1, 2, 4];
@@ -141,6 +146,8 @@ export function createDefaultParams(): SimulationParams {
     diskOuterRadius: DISK_OUTER_RADIUS,
     overlayRings: false,
     overlayCritical: false,
+    hotSpots: true,
+    rotationSpeed: 1,
     colorScheme: DEFAULT_COLOR_SCHEME,
     autoOrbit: !reducedMotion,
     paused: false,

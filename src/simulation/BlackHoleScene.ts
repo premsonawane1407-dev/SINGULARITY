@@ -18,6 +18,10 @@ export interface DiskFrame {
   doppler: number;
   /** Visual rotation speed multiplier (not physical time). */
   spin: number;
+  /** Draw the orbiting hot spots. */
+  hotSpots: boolean;
+  /** Fractional temperature increase at a spot's centre. */
+  hotSpotBoost: number;
   colorScheme: ColorSchemeId;
 }
 
@@ -89,6 +93,8 @@ export class BlackHoleScene {
     u.uDiskBright.value = frame.disk.brightness;
     u.uDoppler.value = frame.disk.doppler;
     u.uDiskSpin.value = frame.disk.spin;
+    u.uSpotsOn.value = frame.disk.hotSpots ? 1 : 0;
+    u.uSpotBoost.value = frame.disk.hotSpotBoost;
     u.uTime.value = frame.time;
     u.uOverlayRings.value = frame.overlays.rings ? 1 : 0;
     u.uOverlayCritical.value = frame.overlays.critical ? 1 : 0;

@@ -26,6 +26,8 @@ function sharedFrom(p: SimulationParams): SharedParams {
     glow: p.glow,
     overlayRings: p.overlayRings,
     overlayCritical: p.overlayCritical,
+    hotSpots: p.hotSpots,
+    rotationSpeed: p.rotationSpeed,
     colorScheme: p.colorScheme,
   };
 }
@@ -47,6 +49,8 @@ const sample = (): SharedState => ({
     starfield: false,
     overlayRings: true,
     overlayCritical: true,
+    hotSpots: false,
+    rotationSpeed: 2.5,
     colorScheme: 'blackbody',
   },
 });
@@ -76,8 +80,26 @@ describe('share links — round trip', () => {
       starfield: false,
       overlayRings: true,
       overlayCritical: true,
+      hotSpots: false,
+      rotationSpeed: 2.5,
       colorScheme: 'blackbody',
     });
+  });
+
+  it('a link made before hot spots existed (no hs / rs keys) leaves them alone', () => {
+    const d = decodeShareState('#v=1&d=20&l=1&k=1&cs=thermal');
+    expect(d.params.hotSpots).toBeUndefined();
+    expect(d.params.rotationSpeed).toBeUndefined();
+    expect(d.rejected).toEqual([]);
+  });
+
+  it('rotation speed is clamped to 0–4 and a bad hot-spot flag is rejected', () => {
+    expect(decodeShareState('#v=1&rs=99').params.rotationSpeed).toBe(4);
+    expect(decodeShareState('#v=1&rs=-3').params.rotationSpeed).toBe(0);
+    const bad = decodeShareState('#v=1&rs=fast&hs=yes');
+    expect(bad.rejected.sort()).toEqual(['hs', 'rs']);
+    expect(bad.params.rotationSpeed).toBeUndefined();
+    expect(bad.params.hotSpots).toBeUndefined();
   });
 
   it('every colour scheme survives a round trip', () => {

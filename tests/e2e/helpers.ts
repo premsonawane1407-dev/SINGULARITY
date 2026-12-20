@@ -72,6 +72,8 @@ export interface TestParams {
   diskOuterRadius?: number;
   overlayRings?: boolean;
   overlayCritical?: boolean;
+  hotSpots?: boolean;
+  rotationSpeed?: number;
 }
 
 /** Set simulation parameters directly through the store (faster and more precise than driving sliders). */
@@ -90,5 +92,7 @@ export async function setParams(page: Page, params: TestParams): Promise<void> {
     if (p.diskOuterRadius !== undefined) st.setDiskOuterRadius(p.diskOuterRadius);
     if (p.overlayRings !== undefined) st.setOverlayRings(p.overlayRings);
     if (p.overlayCritical !== undefined) st.setOverlayCritical(p.overlayCritical);
+    if (p.hotSpots !== undefined) st.setHotSpots(p.hotSpots);
+    if (p.rotationSpeed !== undefined) st.setRotationSpeed(p.rotationSpeed);
   }, params);
 }

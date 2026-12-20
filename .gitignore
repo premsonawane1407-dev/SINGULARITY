@@ -10,9 +10,6 @@ Thumbs.db
 .env
 .env.*
 
-# Local tooling (not part of the project)
-.claude/
-
 # Owner's original briefing notes and reference images: kept on disk, not published.
 # (ref/ images have an unresolved licence/provenance question, see docs/TASKS.md Q-02.)
 START.txt

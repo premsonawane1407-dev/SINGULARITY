@@ -16,7 +16,18 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 04 (2026-12-20)
+## 2. Results after the visible-rotation work (2026-12-20)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **146 / 146** passed (10 files) |
+| `npm run build` | succeeds — 79 modules, JS 857.9 kB (235.1 kB gzip), CSS 15.4 kB |
+| Playwright (Edge, real GPU) | **62 passed**, 1 opt-in capture spec skipped (≈ 5.7 min) |
+
+New: `rotation.spec.ts` (9 browser tests), `hotSpots.test.ts` (8), four rotation/period tests in `thinDisk.test.ts`, two in `shareState.test.ts`, two in `format.test.ts`. The interface audit is unchanged and still passes at 1440×900, 1280×720 and 390×844.
+
+### Results at the end of Milestone 04 (kept for history)
 
 | Suite | Result |
 |---|---|
@@ -60,9 +71,25 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `utils/format.test.ts` | 10 | Significant-figure and unit formatting thresholds (m / km / million km / AU), mass labels, log-slider mapping round-trip. |
 | `camera/viewRay.test.ts` | 5 | Pixel → ray: unit length, image centre looks at the hole, field of view at the top edge, right/up orientation, pan (lens shift) puts the hole where the shift says. The browser tests rely on this being the CPU twin of the shader. |
 | `physics/geodesics/geodesics.test.ts` | 22 | **Turning points** are roots of 2u³ − u² + 1/b² and merge at the photon sphere. **Deflection quadrature** vs the weak-field series (within the next term), the strong-field logarithm (b̄ = −0.4002), monotonicity, converged Simpson panels. **RK4**: first integral conserved to < 1e-8, 4th-order convergence (error ratio 12–20 when the step halves). **Tracer vs quadrature**: ≤ 1e-6 rad for b = 7…100 M, ≤ 3e-4 rad at the production exit radius, rays winding 1.4 turns to 1e-4, step-size independence. **Capture**: bisection on the tracer reproduces the closed-form shadow angle to 1e-5 rad at d = 4…600 M; radial rays; horizon guard. **Disk-plane crossings**: lie exactly in y = 0, step-size independent, secondary images exist for edge-on views, photon angular momentum has the sign of the disk rotation (left side approaches). |
-| `physics/disk/thinDisk.test.ts` | 9 | Temperature profile peak at 49/36 r_in found by golden-section search (V-11), normalisation, r^(−3/4) tail; Ω = r^(−3/2); frequency shift g: limits, sign of the Doppler term, special-relativistic cross-check at r = 400 M. |
+| `physics/disk/thinDisk.test.ts` | 13 | Temperature profile peak at 49/36 r_in found by golden-section search (V-11), normalisation, r^(−3/4) tail; Ω = r^(−3/2); frequency shift g: limits, sign of the Doppler term, special-relativistic cross-check at r = 400 M. |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
+
+**`rotation.spec.ts` — visible rotation (9)**
+
+| Test | Asserts |
+|---|---|
+| spots drawn / toggle | on by default; switching them off changes the picture, and a spot only ever *adds* light |
+| motion | same instant renders identically; later time changes the picture; speed 0 freezes it completely; 2× speed over half the time equals 1× (< 1 % difference) |
+| paused | nothing on screen changes after 600 ms of real time |
+| **direction vs Doppler** | measures the bright (approaching) side with lensing on; then isolates the spots (spots-on minus spots-off) and follows the front half with lensing off: the pattern must move from the bright side toward the dim side |
+| **texture direction** | face-on, flat rays: the azimuthal drift of the noise texture on a ring at 11 M is measured against the model (−17 samples measured vs −17.3 predicted) |
+| spot position | the added light is centred within 14 px of the CPU model's predicted position |
+| controls | switch and slider, keyboard-reachable, 0 → "frozen", 4 → "4.00×", out-of-range values clamped |
+| link and reset | `#hs=0&rs=2.5` applied; Reset restores spots on and 1× |
+| Physics panel | states ≈ 32.x min at the ISCO and that the screen speed is visual |
+
+**Mutation check (done once, by hand):** reversing the sign in the shader (`az − Ωt`, `s.y + Ωt`) makes the three direction/position tests fail — so they would catch the original bug.
 
 **`foundation.spec.ts` — Milestone 01 behaviour**
 
@@ -165,6 +192,9 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 4b. **A link that opens a drifting view cannot be tested, or trusted.** Auto-orbit never lets the camera settle; opening a shared link now switches it off, which is also what a person wants (the view that was shared).
 4d. **Tolerances must come from the method.** Two first-run failures in `blackbody.test.ts` were my tolerances: a 0.5 nm scan cannot locate a peak better than ±0.25 nm × T, and the Wien approximation differs from Planck by exactly e^−x (the dropped "−1"). Both tests now state that and check the exact relation.
 4c. **A test that has never failed is unproven.** The phone test was checked against the old CSS and fails there.
+4e. **Prove a direction test can fail.** The texture was turning against its own Doppler shift and no existing test noticed: nothing compared the *drift* of the pattern with the physics. The new tests measure the drift and were checked to fail with the sign reversed.
+4f. **Measure the bright side with lensing on.** In flat-ray mode the left/right asymmetry is too weak to threshold (6 vs > 60 in summed RGB), so the direction test measures the approaching side lensed and the spot motion flat.
+4g. **A new control can break the "no scroll bars" rule.** Two extra controls made Light & disk overflow (860 px in a 732 px panel); the audit caught it and the controls moved to the Scene tab, which had 180–270 px free.
 4. **Accessible names matter.** The mode switch is the radio *Physics* (its `title` is only a tooltip); the time multiplier is the radiogroup *Time multiplier* with radios *0.25× … 4×*.
 
 ## 7. Planned additions

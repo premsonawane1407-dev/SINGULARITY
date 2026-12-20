@@ -1,4 +1,4 @@
-import { GLSL3, ShaderMaterial, Vector2, Vector3, type IUniform } from 'three';
+import { GLSL3, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform } from 'three';
 import { registerShaderChunks, shaders } from '../shaders';
 import { BLACKBODY_PEAK_KELVIN, RAMP_STOPS } from '../colorSchemes';
 
@@ -18,6 +18,8 @@ export interface ShaderConstants {
   uHorizon: number;
   /** Peak of the unnormalised thin-disk temperature profile. */
   diskPeak: number;
+  /** Orbiting hot spots as [radius, azimuth at t = 0, arc σ, radial σ] (M, radians). */
+  hotSpots: ReadonlyArray<readonly [number, number, number, number]>;
   /** Compile-time loop bound; the quality preset chooses the actual budget at run time. */
   maxSteps: number;
 }
@@ -42,6 +44,9 @@ export interface BlackHoleUniforms {
   uDiskBright: IUniform<number>;
   uDoppler: IUniform<number>;
   uDiskSpin: IUniform<number>;
+  uSpotsOn: IUniform<number>;
+  uSpotBoost: IUniform<number>;
+  uSpots: IUniform<Vector4[]>;
   uTime: IUniform<number>;
   uOverlayRings: IUniform<number>;
   uOverlayCritical: IUniform<number>;
@@ -81,6 +86,7 @@ export class BlackHoleMaterial extends ShaderMaterial {
         U_HORIZON: glslFloat(constants.uHorizon),
         DISK_PEAK: glslFloat(constants.diskPeak),
         MAX_STEPS: String(Math.round(constants.maxSteps)),
+        HOT_SPOT_COUNT: String(Math.max(1, constants.hotSpots.length)),
       },
       uniforms: {
         uResolution: { value: new Vector2(1, 1) },
@@ -101,6 +107,14 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uDiskBright: { value: 1 },
         uDoppler: { value: 0.3 },
         uDiskSpin: { value: 4.6 },
+        uSpotsOn: { value: 0 },
+        uSpotBoost: { value: 0 },
+        uSpots: {
+          value: Array.from({ length: Math.max(1, constants.hotSpots.length) }, (_, i) => {
+            const s = constants.hotSpots[i] ?? [1, 0, 1, 1];
+            return new Vector4(s[0], s[1], s[2], s[3]);
+          }),
+        },
         uTime: { value: 0 },
         uOverlayRings: { value: 0 },
         uOverlayCritical: { value: 0 },

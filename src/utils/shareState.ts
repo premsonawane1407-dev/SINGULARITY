@@ -34,6 +34,8 @@ export type SharedParams = Pick<
   | 'glow'
   | 'overlayRings'
   | 'overlayCritical'
+  | 'hotSpots'
+  | 'rotationSpeed'
   | 'colorScheme'
 >;
 
@@ -77,6 +79,8 @@ export function encodeShareState(state: SharedState): string {
     ['s', flag(p.starfield)],
     ['rr', flag(p.overlayRings)],
     ['cc', flag(p.overlayCritical)],
+    ['hs', flag(p.hotSpots)],
+    ['rs', num(p.rotationSpeed, 4)],
     ['cs', p.colorScheme],
   ];
   return pairs.map(([k, v]) => `${k}=${v}`).join('&');
@@ -156,6 +160,8 @@ export function decodeShareState(input: string): DecodedShare {
   boolean('s', (b) => (out.params.starfield = b));
   boolean('rr', (b) => (out.params.overlayRings = b));
   boolean('cc', (b) => (out.params.overlayCritical = b));
+  boolean('hs', (b) => (out.params.hotSpots = b));
+  number('rs', (n) => (out.params.rotationSpeed = clamp(n, ...PARAM_LIMITS.rotationSpeed)));
   if (map.has('cs')) {
     const cs = map.get('cs');
     if (isColorSchemeId(cs)) out.params.colorScheme = cs;

@@ -6,7 +6,8 @@ import { EVENT_HORIZON_RADIUS } from '../../physics/calculations/EventHorizon';
 import { PHYSICS_MODES, VALIDATION_LABEL } from '../../simulation/SimulationState';
 import { useSimulationStore } from '../../stores/simulationStore';
 import { useUiStore } from '../../stores/uiStore';
-import { formatLength, formatMassSolar, formatSci, formatSig } from '../../utils/format';
+import { orbitalPeriodSeconds } from '../../physics/disk/thinDisk';
+import { formatDuration, formatLength, formatMassSolar, formatSci, formatSig } from '../../utils/format';
 import { Tabs } from '../controls/Controls';
 
 type PhysicsTab = 'mode' | 'scales' | 'validation';
@@ -95,6 +96,10 @@ export function PhysicsPanel() {
             <p className="small dim" style={{ marginTop: 10 }}>
               1 M = GM/c² = {formatLength(rg)}; light crosses it in {formatSci(gravitationalTimeSeconds(massSolar), 3)} s. A thin disk
               radiates ≈ {(ISCO_RADIATIVE_EFFICIENCY * 100).toFixed(2)} % of the infalling rest-mass energy before the ISCO.
+            </p>
+            <p className="small dim" style={{ marginTop: 8 }} data-testid="orbital-period">
+              One circular orbit at the ISCO takes {formatDuration(orbitalPeriodSeconds(ISCO_RADIUS, massSolar))} (T = 2π · 6^(3/2) · GM/c³);
+              at 20 M it takes {formatDuration(orbitalPeriodSeconds(20, massSolar))}. The rotation on screen is a visual speed, not real time.
             </p>
             <p className="mono small" style={{ marginTop: 8 }}>
               sin α = (3√3 M / d) · √(1 − 2M / d) — shadow half-angle seen by a static observer at distance d (Synge 1966)

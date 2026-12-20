@@ -84,6 +84,18 @@ Scope note (P-13): the roadmap's Milestone 04 is *orbit/zoom/pan/presets, parame
 | 4.11 | Blackbody colour physics: Planck → CIE 1931 → sRGB, validated against the Planckian locus (V-16) | **Verified** | `blackbody.test.ts` (17), `colorSchemes.test.ts` (14) |
 | 4.12 | Scheme is part of share links (`cs`, old links still open) and of Reset | **Verified** | `shareState.test.ts` (+3), `colour.spec.ts` |
 
+## 2d. Visible rotation (your request after Milestone 04: "why do the light rings not spin?")
+
+The rings are circles, so they look the same however fast they turn; the disk texture did turn, but slowly and mostly as rings. You approved "make the rotation visible (orbiting hot spots plus a rotation-speed slider)".
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 4.13 | **Orbit-direction audit — a real bug found and fixed.** The disk turns about +Y, so the azimuth atan2(z, x) of a gas parcel *decreases*; the Doppler factor assumes exactly that (approaching side blue/bright). The noise texture was advected the *other* way (`az − Ωt`), i.e. against its own Doppler shift. Now one constant, `AZIMUTH_SENSE = −1`, defines the sense for everything that moves with the disk | **Verified** | `thinDisk.test.ts` (far-field Doppler sign at 24 azimuths); `rotation.spec.ts`: ring pattern drifts by −17 samples, model predicts −17.3; **fails when the shader sign is reversed** (mutation check) |
+| 4.14 | **Orbiting hot spots** — six warm Gaussian patches at 7–25 M, each on its own Keplerian orbit (inner ones lap outer ones), +30 % local temperature (≈ 2.9× brightness at the centre); on by default; a *visual model* (no shear, no light-travel delay) | **Verified** | `hotSpots.test.ts` (8); browser: spots add light only, move with time, frozen when paused or at speed 0, position matches the CPU twin within 14 px, front-half motion goes from the bright side to the dim side |
+| 4.15 | **Disk motion** section in the Scene tab: *Orbiting hot spots* switch and *Rotation speed* slider 0–4× (frozen at 0; the GPU idles when nothing moves). Placed in Scene because Light & disk had no room left at 1440×900 | **Verified** | `rotation.spec.ts` controls tests; interface audit (no scroll bars, nothing clipped at 1440×900, 1280×720 and 390×844) |
+| 4.16 | Real orbital period shown in **Physics → Scales** (T = 2π r^(3/2) GM/c³: ≈ 32.6 min at the ISCO of a 4.3 × 10⁶ M☉ hole) with a plain note that the on-screen speed is visual | **Verified** | `thinDisk.test.ts`, `format.test.ts`, browser test |
+| 4.17 | Hot spots and speed are part of share links (`hs`, `rs`; older links still open) and of Reset | **Verified** | `shareState.test.ts` (+2), `rotation.spec.ts` |
+
 Not in this milestone (and why): annotations/labels (M08 cinematic/educational layer), measurement tool (needs a picking model; M07), new camera types (no request).
 
 ## 3. Open items and risks that are **not** tasks yet (need your input)
@@ -94,7 +106,7 @@ Not in this milestone (and why): annotations/labels (M08 cinematic/educational l
 | Q-02 | Licence/provenance of `ref/` images (kept as reference only; never shipped) |
 | Q-03 | Naming overlap with a public project called "Singularity — An Interactive Black Hole Observatory" |
 | Q-04…Q-07 | Deployment target, sound design, browser matrix, MCP servers |
-| P-05 | `git init` locally — **not done**, waiting for approval (nothing has been committed or pushed) |
+| P-05 | **Done at your request (2026-12-20):** git repository created and pushed to your GitHub repository (`main`). See P-17 for what is and is not published |
 | Review gate | Approach C is now **in use**; please confirm it (`RENDERING_RESEARCH.md` §3.4) |
 | C-08 | Doppler default: 30 % (artistic, current) or 100 % (physical)? |
 | Scope | COSMOS umbrella: which order (A / B / C in `PROJECT_VISION.md` §5)? UI colours for an umbrella (D-19 vs "green, cyan and blue")? |
@@ -112,4 +124,5 @@ Not in this milestone (and why): annotations/labels (M08 cinematic/educational l
 7. Tested on Chromium (Edge) only.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera and visual settings only — not time, pause, or the physics of future milestones (Kerr spin will need a new field and a version bump).
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
+11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.
 10. Colour schemes recolour the disk only; the sky, the glow and the amber overlays keep their colours. The Blackbody colour uses a visualisation temperature scale (6 000 K nominal peak), not a model of a real disk spectrum; no spectral lines, band-limited detector response or colour-blind simulation.

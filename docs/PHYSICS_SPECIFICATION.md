@@ -78,6 +78,9 @@ d²x/dτ² = −3 M h² x / r⁵        (orbit shape exactly that of the Binet e
 - **Temperature profile.** Shakura–Sunyaev/Page–Thorne with zero-torque inner boundary: `T⁴ ∝ r⁻³ (1 − √(r_in/r))` times relativistic correction factors of Novikov–Thorne. Milestone 02 uses the *Newtonian-limit* form above and labels it as such; the relativistic correction factors arrive in Milestone 05. Peak temperature occurs at r = (49/36) r_in ≈ 1.361 r_in (derived by setting d/dr[r⁻³(1 − r^(−1/2))] = 0; will be a unit test).
 - Colour: the user chooses among five **labelled** schemes (`src/rendering/colorSchemes.ts`). *Emerald* (default): the observed temperature mapped to an emerald/teal palette by an artist-controlled transfer function — **an artistic choice**, which is why the default look is not blackbody-orange. *Blackbody* (**physical colour**): the chromaticity of a Planck spectrum at T_obs = g · T_local (§5), computed Planck → CIE 1931 → XYZ → linear sRGB with the largest channel scaled to 1 (`src/physics/disk/blackbody.ts`); brightness stays bolometric ∝ T⁴. The temperature scale is a visualisation choice (nominal peak 6 000 K, slider 3 000 – 10 800 K): real disks are 10⁵ – 10⁷ K and would look uniformly blue-white in visible light. *Thermal* (Inferno) and *Radio* (red-gold, in the style of published Event Horizon Telescope images) are **false-colour maps**; *Redshift* maps the frequency-shift factor g itself (blue for g > 1, red for g < 1, undamped). The scheme changes colours only — never the geometry.
 - Turbulence is **procedural** (noise advected on Keplerian shear); it is a visual texture, not MHD.
+- **Sense of rotation.** The disk turns right-handed about +Y, so a gas parcel's azimuth φ = atan2(z, x) *decreases* with time (dφ/dt = −Ω). The frequency-shift formula of §5 uses λ = L_y/E positive along the flow, which is this same sense, so the gas moving toward the observer is blueshifted. The noise texture (advected with φ + Ωt) and the hot spots follow the same sense. A first version of the texture ran the other way; found by the orbit-direction audit and now guarded by tests (far-field Doppler sign, shader-vs-model drift, mutation check).
+- **Hot spots** (visual model, `physics/disk/hotSpots.ts`): six Gaussian patches (angular σ ≈ 0.9 + 0.08 r M along the orbit, 0.5 + 0.04 r M across) at r = 7, 9, 11.5, 15, 19.5, 25 M with golden-angle starting azimuths. Each moves with its own Ω(r) (Kepler), raises the local temperature by 30 % at its centre (brightness ∝ T⁴ ≈ 2.9×) and is then shifted by g like the rest of the disk. They do not shear, decay or lag by the light-travel time.
+- **Orbital period** (Schwarzschild, coordinate time): T = 2π r^{3/2} GM/c³ — 32.6 min at the ISCO of 4.3 × 10⁶ M☉, 4.5 ms for 10 M☉. The on-screen rotation is a visual speed (1× ≈ 20 s per innermost orbit), not real time.
 
 ## 5. Frequency shift and intensity (Milestone 05)
 
@@ -147,6 +150,7 @@ A mode is promoted from "not validated" to "validated" in the UI only when every
 
 ## 10. Known limitations (current)
 
+- Hot spots are a visual model (see §4): no shear, no light-travel delay, fixed orbits.
 - Milestone 01 does **no** lensing, disk, redshift or Doppler; the background is not distorted.
 - Spin is fixed at 0.
 - The background is procedural noise, not a measured sky.

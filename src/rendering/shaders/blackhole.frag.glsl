@@ -45,6 +45,9 @@ uniform float uDiskTemp;     // colour-temperature scale
 uniform float uDiskBright;   // intensity scale
 uniform float uDoppler;      // exponent applied to g (1 = physical)
 uniform float uDiskSpin;     // visual rotation speed (not physical time)
+uniform float uSpotsOn;      // 1 = draw the orbiting hot spots
+uniform float uSpotBoost;    // fractional temperature increase at a spot's centre
+uniform vec4 uSpots[HOT_SPOT_COUNT];   // radius, azimuth at t = 0, arc sigma, radial sigma (M, radians)
 uniform float uTime;         // simulation seconds
 uniform float uOverlayRings;    // 1 = amber radius rings on the disk plane
 uniform float uOverlayCritical; // 1 = analytic critical curve (shadow edge)
@@ -84,14 +87,33 @@ vec3 diskRamp(float t) {
 // rotation (inner gas laps the outer gas). Seam-free because the azimuth enters through cos/sin.
 // `footprint` is the radial size (M) of one pixel on the disk; features smaller than that would
 // alias, so each noise octave fades to its mean value once a pixel covers it (a cheap texture LOD).
+// The disk turns about +Y, which carries +X toward -Z: the azimuth atan(z, x) of a gas parcel DEcreases with
+// time. Noise features are therefore advected with "az + omega t". (This is the sense under which the
+// frequency shift g makes the approaching side blue; the previous "az - omega t" ran the other way.)
 float diskTexture(float r, float az, float footprint) {
   float omega = pow(r, -1.5);
-  float adv = az - omega * uTime * uDiskSpin;
+  float adv = az + omega * uTime * uDiskSpin;
   vec3 coarse = vec3(cos(adv) * 2.4, sin(adv) * 2.4, r * 0.95);
   vec3 fine = vec3(cos(adv + 1.7) * 1.1, sin(adv + 1.7) * 1.1, r * 3.4 + 3.1);
   float n1 = mix(0.5, fbm3(coarse), 1.0 - smoothstep(0.35, 1.1, footprint));
   float n2 = mix(0.5, valueNoise3(fine), 1.0 - smoothstep(0.10, 0.40, footprint));
   return mix(0.30, 1.35, n1) * mix(0.72, 1.22, n2);
+}
+
+// Orbiting hot spots: Gaussian patches, each on a circular orbit at its own Keplerian rate (inner ones lap
+// outer ones), moving in the disk's sense of rotation. CPU twin: physics/disk/hotSpots.ts.
+float hotSpotField(float r, float az) {
+  float sum = 0.0;
+  for (int i = 0; i < HOT_SPOT_COUNT; i++) {
+    vec4 s = uSpots[i];
+    float centre = s.y - pow(s.x, -1.5) * uTime * uDiskSpin;
+    float d = az - centre;
+    d -= 6.283185307 * floor((d + 3.141592654) / 6.283185307);   // wrap to [-pi, pi)
+    float arc = d * s.x / s.z;
+    float rad = (r - s.x) / s.w;
+    sum += exp(-0.5 * (arc * arc + rad * rad));
+  }
+  return sum;
 }
 
 // Piecewise-linear lookup in the selected scheme's 16-stop ramp; s is the scheme's own coordinate
@@ -108,6 +130,7 @@ vec4 diskShade(float r, float az, float g, float footprint) {
   float profile = pow(x, -0.75) * pow(max(1.0 - inversesqrt(x), 0.0), 0.25);
   float tHat = profile / DISK_PEAK;                 // temperature relative to its peak, in [0, 1]
   float geff = pow(max(g, 1e-3), uDoppler);         // damped or physical frequency shift
+  if (uSpotsOn > 0.5) tHat *= 1.0 + uSpotBoost * min(hotSpotField(r, az), 1.2);   // hot patches are warmer than the gas around them
   float tObs = tHat * uDiskTemp * geff;             // observed colour temperature (relative)
   float t2 = tObs * tObs;
   float intensity = t2 * t2;                        // bolometric surface brightness ∝ (g T)⁴

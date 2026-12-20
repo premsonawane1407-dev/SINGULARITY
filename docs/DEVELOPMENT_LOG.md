@@ -89,3 +89,19 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 **Verification.** `tsc` clean · Vitest 130/130 · build succeeds (854 kB JS, 234 kB gzip) · Playwright **53 passed, 1 opt-in skipped**. Blackbody chromaticity within 0.012 of the CIE Planckian locus at six temperatures (V-16).
 
 **Not done.** A spectral (band-limited) disk model, colour-vision-deficiency preview, a user-defined palette, recolouring the sky or the amber overlays.
+
+## 2026-12-20 — Visible rotation, and publishing to GitHub
+
+**Request.** "Why don't the light rings spin?" → you approved making the rotation visible (hot spots + a speed slider), then asked for a commit and push without any tool names.
+
+**Answer to the question.** The rings are circles and look identical at any rotation. The disk texture did turn, but slowly and mostly as rings.
+
+**Bug found while checking.** I compared the *direction* the texture drifts with the direction the Doppler shift implies. They disagreed: the texture was advected toward increasing azimuth while the frequency-shift formula assumes gas moving toward *decreasing* azimuth (right-handed rotation about +Y). Fixed, and the sense is now a single named constant (`AZIMUTH_SENSE`) shared by the texture, the hot spots and the tests. My first attempts to measure the drift in the browser found nothing (the texture is too ring-like), which is itself the answer to your question; the measurement that finally worked uses the isolated spot signal and a face-on ring.
+
+**Built.** Six orbiting hot spots (Keplerian, each at its own rate); a *Disk motion* section in the Scene tab (switch + speed 0–4×; the GPU idles at 0); the real orbital period in Physics → Scales; share links and Reset cover both. Light & disk had no room for the controls without scroll bars (D-20), so they live in Scene.
+
+**Verified.** `tsc` clean · Vitest 146/146 · build 858 kB (235 kB gzip) · Playwright 62 passed, 1 opt-in skipped. The direction tests were checked to fail with the shader sign reversed.
+
+**Publishing.** Repository created and pushed (`main`) to your GitHub repo in two commits (milestones 01–04 with colour schemes, then this change). Local identity is your GitHub handle with its no-reply address; no tool names appear in commits or published files (six lines in the docs that named the development tool were reworded; your original brief files are untouched on disk but not published). `ref/`, the brief files and a local tooling folder are excluded (P-18).
+
+**Next.** Milestone 05 (advanced rendering) is waiting for your go-ahead.

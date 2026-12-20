@@ -41,6 +41,8 @@ export function ControlsPanel() {
   const setDiskTemperature = useSimulationStore((s) => s.setDiskTemperature);
   const setDoppler = useSimulationStore((s) => s.setDoppler);
   const setGlow = useSimulationStore((s) => s.setGlow);
+  const setHotSpots = useSimulationStore((s) => s.setHotSpots);
+  const setRotationSpeed = useSimulationStore((s) => s.setRotationSpeed);
   const setDiskOuterRadius = useSimulationStore((s) => s.setDiskOuterRadius);
 
   const activePreset = MASS_PRESETS.find((p) => Math.abs(Math.log(p.massSolar / params.massSolar)) < 1e-3);
@@ -101,6 +103,26 @@ export function ControlsPanel() {
           valueText={`${params.exposure.toFixed(2)}×`}
         />
         <Toggle id="ctl-starfield" label="Starfield" checked={params.starfield} onChange={setStarfield} />
+      </PanelSection>
+
+      <PanelSection title="Disk motion">
+        <Toggle
+          id="ctl-hotspots"
+          label="Orbiting hot spots"
+          checked={params.hotSpots}
+          onChange={setHotSpots}
+          hint="Warm patches that make the rotation visible; inner ones lap outer ones (Kepler). A visual model."
+          disabled={!params.disk}
+        />
+        <Slider
+          id="ctl-rotation"
+          label="Rotation speed"
+          position={params.rotationSpeed / PARAM_LIMITS.rotationSpeed[1]}
+          onPosition={(p) => setRotationSpeed(p * PARAM_LIMITS.rotationSpeed[1])}
+          valueText={params.rotationSpeed < 0.005 ? 'frozen' : `${params.rotationSpeed.toFixed(2)}×`}
+          hint="Visual speed, not real time: at 1× the innermost orbit takes about 20 s."
+          disabled={!params.disk}
+        />
       </PanelSection>
 
       </>

@@ -5,6 +5,7 @@ import { shadowAngularRadius } from '../physics/calculations/PhotonSphere';
 import { ISCO_RADIUS } from '../physics/calculations/ISCO';
 import { RAY_SETTINGS } from '../physics/geodesics/schwarzschildRay';
 import { DISK_PROFILE_PEAK } from '../physics/disk/thinDisk';
+import { HOT_SPOTS, HOT_SPOT_TEMPERATURE_BOOST } from '../physics/disk/hotSpots';
 import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 import { simulationStore } from '../stores/simulationStore';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
@@ -33,6 +34,7 @@ const SHADER_CONSTANTS: ShaderConstants = {
   uHorizon: RAY_SETTINGS.uHorizon,
   diskPeak: DISK_PROFILE_PEAK,
   maxSteps: SHADER_MAX_STEPS,
+  hotSpots: HOT_SPOTS.map((s) => [s.radius, s.azimuth0, s.arcSigma, s.radialSigma] as const),
 };
 
 /**
@@ -246,6 +248,13 @@ export class SimulationController {
     this.dirty = true;
   }
 
+  /** Diagnostics only (tests): jump the simulation clock so a rotation can be compared at exact instants. */
+  setSimulationTime(seconds: number): void {
+    if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('simulation time must be a finite number ≥ 0');
+    this.simTime = seconds;
+    this.dirty = true;
+  }
+
   /** Diagnostics only (tests): flat grey sky so the analytic shadow edge can be measured. */
   setDebugFlatSky(on: boolean): void {
     this.debugFlatSky = on;
@@ -280,7 +289,8 @@ export class SimulationController {
     const autoDelta = params.autoOrbit ? simDt * AUTO_ORBIT_RAD_PER_SIM_SECOND : 0;
     this.camera.update(dt, autoDelta);
 
-    const animated = params.disk && simDt > 0;
+    // Nothing moves on screen when the rotation is frozen, so no frame is needed (the GPU idles).
+    const animated = params.disk && simDt > 0 && params.rotationSpeed > 0;
     let rendered = false;
     if (!this.contextLost && (this.dirty || this.camera.moved || animated)) {
       this.renderNow();
@@ -308,7 +318,9 @@ export class SimulationController {
         temperature: params.diskTemperature,
         brightness: params.diskBrightness,
         doppler: params.doppler,
-        spin: DISK_VISUAL_SPIN,
+        spin: DISK_VISUAL_SPIN * params.rotationSpeed,
+        hotSpots: params.hotSpots,
+        hotSpotBoost: HOT_SPOT_TEMPERATURE_BOOST,
         colorScheme: params.colorScheme,
       },
       overlays: { rings: params.overlayRings, critical: params.overlayCritical },

@@ -24,6 +24,8 @@ function currentShareState(camera: SharedState['camera']): SharedState {
       glow: p.glow,
       overlayRings: p.overlayRings,
       overlayCritical: p.overlayCritical,
+      hotSpots: p.hotSpots,
+      rotationSpeed: p.rotationSpeed,
       colorScheme: p.colorScheme,
     },
   };

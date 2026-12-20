@@ -27,9 +27,24 @@ export function diskTemperatureNormalized(r: number, rInner = ISCO_RADIUS_M): nu
   return diskProfile(r / rInner) / DISK_PROFILE_PEAK;
 }
 
+import { gravitationalTimeSeconds } from '../calculations/constants';
+
+/**
+ * Sense of rotation in terms of the disk azimuth φ = atan2(z, x). The disk turns about +Y (right-handed),
+ * which carries +X toward −Z, so a gas parcel's azimuth DEcreases with time. This is the direction that
+ * `diskGFactor` assumes (λ = L_y/E > 0 along the flow): with it the gas moving toward the observer is
+ * blueshifted. Everything that moves with the disk (texture, hot spots) must use it.
+ */
+export const AZIMUTH_SENSE = -1;
+
 /** Keplerian angular velocity of a circular orbit, radians per unit M. */
 export function orbitalAngularVelocity(r: number): number {
   return Math.pow(r, -1.5);
+}
+
+/** Orbital period of a circular orbit at radius r (in M) for a hole of the given mass, seconds of coordinate time: T = 2π r^(3/2) GM/c³. */
+export function orbitalPeriodSeconds(r: number, massSolar: number): number {
+  return (2 * Math.PI * Math.pow(r, 1.5)) * gravitationalTimeSeconds(massSolar);
 }
 
 /**

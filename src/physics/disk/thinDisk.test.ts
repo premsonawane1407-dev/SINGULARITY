@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DISK_PROFILE_PEAK,
   DISK_PROFILE_PEAK_X,
+  AZIMUTH_SENSE,
   diskGFactor,
+  orbitalPeriodSeconds,
   diskProfile,
   diskTemperatureNormalized,
   orbitalAngularVelocity,
@@ -82,5 +84,50 @@ describe('circular-orbit angular velocity and frequency shift', () => {
     const gr = diskGFactor(r, r, 1e12);
     const gSr = Math.sqrt(1 - v * v) / (1 - v);
     expect(Math.abs(gr - gSr) / gSr).toBeLessThan(5e-3);
+  });
+});
+
+describe('direction of rotation (the sense that texture and hot spots must follow)', () => {
+  // Far from the hole (r = 400 M) the frequency shift is the special-relativistic Doppler shift, so the
+  // sign test needs no strong-field reasoning: gas moving toward the observer must be blueshifted.
+  const r = 400;
+  const D = 1e6;
+  const observer = { x: 0, y: 0, z: D };
+
+  it('azimuth atan2(z, x) decreases with time (the disk turns right-handed about +Y)', () => {
+    expect(AZIMUTH_SENSE).toBe(-1);
+  });
+
+  it('with that sense, gas moving toward the observer has g > 1 and receding gas g < 1, at every azimuth', () => {
+    for (let k = 0; k < 24; k++) {
+      const az = (k / 24) * 2 * Math.PI + 0.05;
+      const pos = { x: r * Math.cos(az), y: 0, z: r * Math.sin(az) };
+      // unit vector from the emitter to the observer, and the photon's L_y/E = (pos × n)_y
+      const n = { x: observer.x - pos.x, y: 0, z: observer.z - pos.z };
+      const len = Math.hypot(n.x, n.z);
+      n.x /= len;
+      n.z /= len;
+      const lambda = pos.z * n.x - pos.x * n.z;
+      // velocity direction: d/dt of (cos az, sin az) with dφ/dt = AZIMUTH_SENSE · Ω
+      const v = { x: -Math.sin(az) * AZIMUTH_SENSE, z: Math.cos(az) * AZIMUTH_SENSE };
+      const toward = v.x * n.x + v.z * n.z;
+      const g = diskGFactor(r, lambda, D);
+      if (Math.abs(toward) > 0.05) expect(g > 1, `az = ${((az * 180) / Math.PI).toFixed(0)}°`).toBe(toward > 0);
+    }
+  });
+});
+
+describe('orbital period', () => {
+  it('is 2π r^1.5 GM/c³: ≈ 32.6 minutes at the ISCO of a 4.3 million solar-mass hole', () => {
+    const minutes = orbitalPeriodSeconds(6, 4.3e6) / 60;
+    expect(minutes).toBeGreaterThan(32);
+    expect(minutes).toBeLessThan(33.3);
+  });
+
+  it('scales as r^1.5 and linearly with mass; ISCO of a 10 solar-mass hole is about 4.5 ms', () => {
+    expect(orbitalPeriodSeconds(24, 1e6) / orbitalPeriodSeconds(6, 1e6)).toBeCloseTo(8, 12);
+    expect(orbitalPeriodSeconds(6, 2e6) / orbitalPeriodSeconds(6, 1e6)).toBeCloseTo(2, 12);
+    expect(orbitalPeriodSeconds(6, 10) * 1000).toBeGreaterThan(4);
+    expect(orbitalPeriodSeconds(6, 10) * 1000).toBeLessThan(5);
   });
 });

@@ -49,6 +49,16 @@ export function formatLength(meters: number): string {
   return `${formatSci(au, 3)} AU`;
 }
 
+/** Human-scale duration: ms → s → minutes → hours → days. */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '—';
+  if (seconds < 1) return `${formatSig(seconds * 1000, 3)} ms`;
+  if (seconds < 120) return `${formatSig(seconds, 3)} s`;
+  if (seconds < 7200) return `${formatSig(seconds / 60, 3)} min`;
+  if (seconds < 172_800) return `${formatSig(seconds / 3600, 3)} h`;
+  return `${formatSig(seconds / 86_400, 3)} days`;
+}
+
 export function formatDegrees(radians: number, decimals = 1): string {
   return `${((radians * 180) / Math.PI).toFixed(decimals)}°`;
 }

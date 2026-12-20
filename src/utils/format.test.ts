@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eventHorizonRadiusMeters } from '../physics/calculations/EventHorizon';
-import { formatLength, formatMassSolar, formatSci, formatSig, logToValue, valueToLog } from './format';
+import { formatDuration, formatLength, formatMassSolar, formatSci, formatSig, logToValue, valueToLog } from './format';
 
 describe('formatSci', () => {
   it('formats with superscript exponents', () => {
@@ -41,6 +41,22 @@ describe('formatLength', () => {
   });
   it('uses metres below 1 km', () => {
     expect(formatLength(250)).toBe('250 m');
+  });
+});
+
+describe('formatDuration', () => {
+  it('picks a readable unit', () => {
+    expect(formatDuration(0.0045)).toBe('4.5 ms');
+    expect(formatDuration(45)).toBe('45 s');
+    expect(formatDuration(1956)).toBe('32.6 min');
+    expect(formatDuration(3 * 3600)).toBe('3 h');
+    expect(formatDuration(5 * 86_400)).toBe('5 days');
+  });
+
+  it('refuses nonsense instead of printing it', () => {
+    expect(formatDuration(Number.NaN)).toBe('—');
+    expect(formatDuration(-1)).toBe('—');
+    expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('—');
   });
 });
 
