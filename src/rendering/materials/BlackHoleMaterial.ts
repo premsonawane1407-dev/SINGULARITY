@@ -1,4 +1,4 @@
-import { GLSL3, ShaderMaterial, Vector2, Vector3, Vector4, type IUniform } from 'three';
+import { Data3DTexture, GLSL3, RGBAFormat, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, type IUniform } from 'three';
 import { registerShaderChunks, shaders } from '../shaders';
 import { BLACKBODY_PEAK_KELVIN, RAMP_STOPS } from '../colorSchemes';
 
@@ -80,6 +80,21 @@ export interface BlackHoleUniforms {
   uRampRange: IUniform<Vector2>;
   /** Blackbody scheme: observed temperature, kelvin, at relative temperature 1. */
   uPeakKelvin: IUniform<number>;
+  /** Experiment volume (markers and trails), its on-switch, box half-size, voxel edge and brightness. */
+  uVolume: IUniform<Data3DTexture>;
+  uVolOn: IUniform<number>;
+  uVolHalf: IUniform<number>;
+  uVolVoxel: IUniform<number>;
+  uVolGain: IUniform<number>;
+}
+
+/** A 1×1×1 empty volume: what the sampler is bound to until an experiment brings its own. */
+function emptyVolume(): Data3DTexture {
+  const t = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
+  t.format = RGBAFormat;
+  t.type = UnsignedByteType;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** GLSL float literal for a JS number (an integer must keep its decimal point). */
@@ -161,6 +176,11 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uRamp: { value: Array.from({ length: RAMP_STOPS }, () => new Vector3()) },
         uRampRange: { value: new Vector2(0, 1) },
         uPeakKelvin: { value: BLACKBODY_PEAK_KELVIN },
+        uVolume: { value: emptyVolume() },
+        uVolOn: { value: 0 },
+        uVolHalf: { value: 12 },
+        uVolVoxel: { value: 0.25 },
+        uVolGain: { value: 2 },
       } satisfies BlackHoleUniforms,
       depthTest: false,
       depthWrite: false,

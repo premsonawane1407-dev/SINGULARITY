@@ -6,6 +6,7 @@ import { SettingsPopover } from '../../components/overlays/SettingsPopover';
 import { StatusOverlay } from '../../components/overlays/StatusOverlay';
 import { BottomBar } from '../../components/panels/BottomBar';
 import { ControlsPanel } from '../../components/panels/ControlsPanel';
+import { ExperimentsPanel } from '../../components/panels/ExperimentsPanel';
 import { InfoPanel } from '../../components/panels/InfoPanel';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { useUiStore } from '../../stores/uiStore';
@@ -29,7 +30,7 @@ export function ObservatoryLayout() {
         <TopBar />
         <PhysicsBadge />
         {leftOpen ? <InfoPanel /> : null}
-        {mode === 'physics' ? <PhysicsPanel /> : rightOpen ? <ControlsPanel /> : null}
+        {mode === 'physics' ? <PhysicsPanel /> : mode === 'experiments' ? <ExperimentsPanel /> : rightOpen ? <ControlsPanel /> : null}
         <BottomBar />
         <SettingsPopover />
       </div>

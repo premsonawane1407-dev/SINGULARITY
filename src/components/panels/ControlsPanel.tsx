@@ -13,7 +13,7 @@ import { formatLength, formatMassSolar, logToValue, valueToLog } from '../../uti
 import { BLACKBODY_PEAK_KELVIN } from '../../rendering/colorSchemes';
 import { ColourTab, formatKelvin } from './ColourTab';
 import { ToolsTab } from './ToolsTab';
-import { LockedRow, PanelSection, Slider, Tabs, Toggle } from '../controls/Controls';
+import { PanelSection, Slider, Tabs, Toggle } from '../controls/Controls';
 
 type ControlsTab = 'scene' | 'light' | 'colour' | 'tools';
 
@@ -182,12 +182,6 @@ export function ControlsPanel() {
           valueText={params.glow < 0.005 ? 'off' : params.glow.toFixed(2)}
           hint="Camera bloom — an effect, not physics."
         />
-      </PanelSection>
-
-      <PanelSection title="Coming next">
-        <ul className="locked-list" aria-label="Controls that arrive in later milestones">
-          <LockedRow label="Experiments" milestone={7} hint="Test particles: drop matter and light into the hole and follow their orbits" />
-        </ul>
       </PanelSection>
       </>
       )}

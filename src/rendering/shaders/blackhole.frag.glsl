@@ -67,6 +67,11 @@ uniform float uColorMode;       // 0 emerald (artistic) · 1 blackbody · 2 ther
 uniform vec3  uRamp[16];        // 16 linear-sRGB stops of the selected scheme (modes 1–4)
 uniform vec2  uRampRange;       // ramp coordinate at the first and last stop
 uniform float uPeakKelvin;      // blackbody: observed temperature at relative temperature 1
+uniform highp sampler3D uVolume; // experiment volume: premultiplied emission colour (rgb) and extinction density (a), see src/rendering/experimentVolume.ts
+uniform float uVolOn;           // 1 = sample the volume along the rays (an experiment is running), 0 = skip it entirely
+uniform float uVolHalf;         // half-edge of the volume box (M)
+uniform float uVolVoxel;        // edge of one voxel (M)
+uniform float uVolGain;         // emission brightness of the markers
 
 in vec2 vNdc;
 layout(location = 0) out highp vec4 outColor;
@@ -280,6 +285,56 @@ float shadowAngleAt(vec3 rayDir) {
   return mix(uShadowTab[i >> 2][i & 3], uShadowTab[j >> 2][j & 3], f - fl);
 }
 
+// ── Experiment markers ───────────────────────────────────────────────────────────────────────────
+
+// Scene position of Boyer–Lindquist (r, μ = cos θ, φ): the scene azimuth is −φ, the spin axis +Y.
+vec3 scenePos(float r, float mu, float phi) {
+  float sn = sqrt(max(1.0 - mu * mu, 0.0));
+  float az = -phi;
+  return r * vec3(sn * cos(az), mu, sn * sin(az));
+}
+
+// Emission–absorption through the experiment volume along the straight chord p0 → p1 (a short piece of a curved ray; the
+// integrator's steps are small compared with the curvature wherever the box is). The markers are self-luminous and fairly
+// opaque: radiance += transmit · colour · gain · α, transmit *= 1 − α with α = 1 − exp(−density · K · dl), K = 2 / voxel.
+// Markers are a snapshot at one instant: no light-travel delay and no redshift (stated in the interface).
+void volumeChord(vec3 p0, vec3 p1, inout vec3 rad, inout float transmit) {
+  vec3 lo = min(p0, p1);
+  vec3 hi = max(p0, p1);
+  if (any(greaterThan(lo, vec3(uVolHalf))) || any(lessThan(hi, vec3(-uVolHalf)))) return;
+  float len = distance(p0, p1);
+  int n = int(clamp(ceil(len / (0.6 * uVolVoxel)), 1.0, 6.0));
+  float dl = len / float(n);
+  for (int k = 0; k < 6; k++) {
+    if (k >= n) break;
+    vec3 q = mix(p0, p1, (float(k) + 0.5) / float(n)) / (2.0 * uVolHalf) + 0.5;
+    if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) continue;
+    vec4 v = textureLod(uVolume, q, 0.0);
+    if (v.a < 0.004) continue;
+    float alpha = 1.0 - exp(-v.a * (2.0 / uVolVoxel) * dl);
+    rad += transmit * (v.rgb / v.a) * uVolGain * alpha;
+    transmit *= 1.0 - alpha;
+  }
+}
+
+// Straight-ray version for the flat-space picture (lensing off): march the box from t0 to t1.
+void volumeMarch(vec3 o, vec3 d, float t0, float t1, inout vec3 rad, inout float transmit) {
+  vec3 inv = 1.0 / (abs(d) + 1e-9) * sign(d + 1e-12);
+  vec3 ta = (-vec3(uVolHalf) - o) * inv;
+  vec3 tb = (vec3(uVolHalf) - o) * inv;
+  vec3 tmin = min(ta, tb);
+  vec3 tmax = max(ta, tb);
+  float tEnter = max(max(max(tmin.x, tmin.y), tmin.z), t0);
+  float tExit = min(min(min(tmax.x, tmax.y), tmax.z), t1);
+  if (tExit <= tEnter) return;
+  float dt = max((tExit - tEnter) / 64.0, 0.5 * uVolVoxel);
+  for (int k = 0; k < 96; k++) {
+    float t = tEnter + (float(k) + 0.5) * dt;
+    if (t >= tExit) break;
+    volumeChord(o + d * (t - 0.5 * dt), o + d * (t + 0.5 * dt), rad, transmit);
+  }
+}
+
 // ── Tracing one view ray ─────────────────────────────────────────────────────────────────────────
 
 struct Trace {
@@ -367,6 +422,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
     // derivatives at the new state are available: this keeps ONE derivative call site per RK stage)
     bool pend = false;
     float pu = 0.0, pud = 0.0, pmu = 0.0, pmud = 0.0, pphi = 0.0, pphid = 0.0, ph = 0.0;
+    vec3 volPrev = uVolOn > 0.5 ? scenePos(d, mu0, -atan(uCamPos.z, uCamPos.x)) : vec3(0.0);
     float winding = 0.0;
     int planeN = 0;
     int budget = int(uMaxSteps);
@@ -457,6 +513,15 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
       float phiNew = phi + w * (k1.z + 2.0 * k2.z + 2.0 * k3.z + k4.z);
       winding += h * bEff;
 
+      if (uVolOn > 0.5) {
+        // experiment markers: the volume along this step's chord (skipped far outside the box: a step there is tiny next to r)
+        float rNew = 1.0 / uNew;
+        vec3 volNew = scenePos(rNew, muNew, phiNew);
+        if (min(rNew, 1.0 / u) < 2.0 * uVolHalf) volumeChord(volPrev, volNew, tr.radiance, transmit);
+        volPrev = volNew;
+        if (transmit < 0.02) { tr.status = 3.0; break; }
+      }
+
       if (mu * muNew < 0.0) {
         pend = true;
         pu = u; pud = ud; pmu = mu; pmud = mud; pphi = phi; pphid = k1.z; ph = h;
@@ -496,6 +561,12 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
     float disc = bq * bq - (d * d - sphereR * sphereR);
     float tSphere = disc > 0.0 ? -bq - sqrt(disc) : 1.0e9;
     tr.status = disc > 0.0 ? 0.0 : 1.0;
+    float tFar = disc > 0.0 ? tSphere : 400.0;
+    if (uVolOn > 0.5) {
+      // markers in front of the disk plane (or all of them when the ray misses the plane)
+      float tPlane = abs(rayDir.y) > 1e-6 && -uCamPos.y / rayDir.y > 0.0 ? -uCamPos.y / rayDir.y : 1.0e9;
+      volumeMarch(uCamPos, rayDir, 0.0, min(tFar, tPlane), tr.radiance, transmit);
+    }
     if (abs(rayDir.y) > 1e-6) {
       float t = -uCamPos.y / rayDir.y;
       if (t > 0.0 && t < tSphere) {
@@ -512,6 +583,10 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
           }
         }
       }
+    }
+    if (uVolOn > 0.5 && abs(rayDir.y) > 1e-6 && -uCamPos.y / rayDir.y > 0.0 && -uCamPos.y / rayDir.y < tFar) {
+      // markers behind the disk plane
+      volumeMarch(uCamPos, rayDir, -uCamPos.y / rayDir.y, tFar, tr.radiance, transmit);
     }
   }
 

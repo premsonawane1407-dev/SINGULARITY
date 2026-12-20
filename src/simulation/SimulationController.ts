@@ -4,11 +4,16 @@ import type { OrbitState } from '../camera/orbitMath';
 import { KERR_RAY_SETTINGS } from '../physics/geodesics/kerrRay';
 import { DISK_PROFILE_PEAK } from '../physics/disk/thinDisk';
 import { HOT_SPOTS, HOT_SPOT_TEMPERATURE_BOOST } from '../physics/disk/hotSpots';
+import { Experiment, readoutOf, type LaunchSpec } from '../physics/particles/experiment';
+import type { VolumeMarker } from '../rendering/experimentVolume';
 import { KerrFrameData, KERR_FLUX_TABLE_R_MAX, KERR_FLUX_TABLE_SIZE, SHADOW_TABLE_SIZE } from './kerrFrameData';
 import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
+import { experimentStore } from '../stores/experimentStore';
 import { simulationStore } from '../stores/simulationStore';
+import { uiStore } from '../stores/uiStore';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
-import type { DebugMode, FrameInputs } from './BlackHoleScene';
+import type { DebugMode, ExperimentFrame, FrameInputs } from './BlackHoleScene';
+import { EXPERIMENT_GAIN, buildExperimentFrame } from './experimentFrame';
 import {
   AUTO_ORBIT_RAD_PER_SIM_SECOND,
   DISK_PROFILES,
@@ -22,6 +27,12 @@ import {
 type Store = typeof simulationStore;
 
 const TELEMETRY_INTERVAL_MS = 250;
+
+/**
+ * Coordinate time of the experiments per simulated second (M/s): the same clock that turns the disk (one second at 1× is
+ * DISK_VISUAL_SPIN M of time), so a probe on a circular orbit at the ISCO keeps pace with the gas next to it.
+ */
+const EXPERIMENT_TIME_PER_SIM_SECOND = DISK_VISUAL_SPIN;
 const MAX_FRAME_DT = 0.1;
 
 /** Compile-time loop bound of the GLSL integrator; the quality presets stay below it. */
@@ -65,6 +76,7 @@ export class SimulationController {
   private readonly store: Store;
   private readonly resizeObserver: ResizeObserver;
   private readonly unsubscribe: () => void;
+  private readonly unsubscribeExperiments: () => void;
   private readonly kerr = new KerrFrameData();
 
   private raf = 0;
@@ -82,6 +94,13 @@ export class SimulationController {
   private lastFps = 0;
   private lastFrameMs = 0;
   private lastFrame: FrameInputs | null = null;
+
+  /** The test bodies launched from the Experiments panel (physics only; drawn through the experiment volume). */
+  readonly experiment: Experiment;
+  private experimentFrame: ExperimentFrame | null = null;
+  private experimentFrameKey = '';
+  private debugMarkers: VolumeMarker[] | null = null;
+  private debugRevision = 0;
 
   constructor(container: HTMLElement, store: Store = simulationStore) {
     this.container = container;
@@ -121,14 +140,22 @@ export class SimulationController {
 
     this.camera = new CameraController(this.canvas);
     this.camera.setReducedMotion(store.getState().params.reducedMotion);
+    this.experiment = new Experiment(this.experimentWorld());
 
     this.resizeObserver = new ResizeObserver(() => this.applySize());
     this.resizeObserver.observe(container);
     this.applySize();
 
+    this.unsubscribeExperiments = experimentStore.subscribe((state, prev) => {
+      if (state.starRadiusSolar !== prev.starRadiusSolar || state.selectedId !== prev.selectedId) {
+        this.syncExperimentWorld();
+        this.dirty = true;
+      }
+    });
     this.unsubscribe = store.subscribe((state, prev) => {
       if (state.params !== prev.params) {
         this.dirty = true;
+        if (state.params.spin !== prev.params.spin || state.params.massSolar !== prev.params.massSolar) this.syncExperimentWorld();
         if (state.params.reducedMotion !== prev.params.reducedMotion) {
           this.camera.setReducedMotion(state.params.reducedMotion);
         }
@@ -260,6 +287,83 @@ export class SimulationController {
     this.dirty = true;
   }
 
+  // ── experiments ──────────────────────────────────────────────────────────────────────────────
+
+  /** Coordinate time of the experiments, M. */
+  get experimentTime(): number {
+    return this.simTime * EXPERIMENT_TIME_PER_SIM_SECOND;
+  }
+
+  private experimentWorld() {
+    const { params } = this.store.getState();
+    return { spin: params.spin, massSolar: params.massSolar, starRadiusSolar: experimentStore.getState().starRadiusSolar };
+  }
+
+  /** The hole or the star changed: bodies launched around the old one are gone (they belonged to another spacetime). */
+  private syncExperimentWorld(): void {
+    const had = this.experiment.bodies.length;
+    this.experiment.setWorld(this.experimentWorld());
+    const gone = had - this.experiment.bodies.length;
+    if (gone > 0) uiStore.getState().showNotice(this.experiment.bodies.length === 0 ? 'Test bodies cleared: the black hole or the star changed' : 'Stars cleared: the star size changed');
+    this.publishExperiments();
+  }
+
+  /** Launch a body now at the present time. Returns an explanation instead of throwing when the launch is impossible. */
+  launchExperiment(spec: LaunchSpec): { ok: true; id: number } | { ok: false; message: string } {
+    try {
+      this.experiment.advanceTo(this.experimentTime);
+      const body = this.experiment.launch(spec);
+      experimentStore.getState().setProblem(null);
+      this.dirty = true;
+      this.publishExperiments();
+      return { ok: true, id: body.id };
+    } catch (error) {
+      const message = error instanceof RangeError ? error.message : 'The launch could not be set up';
+      experimentStore.getState().setProblem(message);
+      return { ok: false, message };
+    }
+  }
+
+  clearExperiments(): void {
+    this.experiment.clear();
+    this.dirty = true;
+    this.publishExperiments();
+  }
+
+  /** Diagnostics only (tests): draw exactly these markers (no physics), or pass null to go back to the experiment's own bodies. */
+  setDebugMarkers(markers: VolumeMarker[] | null): void {
+    this.debugMarkers = markers;
+    this.debugRevision += 1;
+    this.experimentFrame = null;
+    this.experimentFrameKey = '';
+    this.dirty = true;
+  }
+
+  private publishExperiments(): void {
+    const ex = this.experiment;
+    experimentStore.getState().setReadouts(ex.bodies.map(readoutOf), ex.tidalRadiusM, ex.starRadiusM, ex.time);
+  }
+
+  private currentExperimentFrame(): ExperimentFrame | null {
+    if (this.debugMarkers) {
+      const key = `debug:${this.debugRevision}`;
+      if (this.experimentFrame?.key !== key) {
+        const extent = this.debugMarkers.reduce((m, p) => Math.max(m, Math.hypot(p.x, p.y, p.z) + p.radius), 0);
+        this.experimentFrame = { key, markers: this.debugMarkers, trails: [], extent, gain: EXPERIMENT_GAIN };
+      }
+      return this.experimentFrame;
+    }
+    const ex = this.experiment;
+    if (ex.bodies.length === 0) return null;
+    const selected = experimentStore.getState().selectedId;
+    const key = `${ex.version}:${ex.time.toFixed(5)}:${selected ?? 0}`;
+    if (this.experimentFrame === null || this.experimentFrameKey !== key) {
+      this.experimentFrame = buildExperimentFrame(ex, selected);
+      this.experimentFrameKey = key;
+    }
+    return this.experimentFrame;
+  }
+
   /** Diagnostics only (tests): jump the simulation clock so a rotation can be compared at exact instants. */
   setSimulationTime(seconds: number): void {
     if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('simulation time must be a finite number ≥ 0');
@@ -279,6 +383,7 @@ export class SimulationController {
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.unsubscribe();
+    this.unsubscribeExperiments();
     this.resizeObserver.disconnect();
     this.camera.dispose();
     this.renderer.dispose();
@@ -301,8 +406,15 @@ export class SimulationController {
     const autoDelta = params.autoOrbit ? simDt * AUTO_ORBIT_RAD_PER_SIM_SECOND : 0;
     this.camera.update(dt, autoDelta);
 
+    // The test bodies advance with the same clock as the disk; a frame is only needed while one of them is still moving.
+    let experimentMoving = false;
+    if (this.experiment.bodies.length > 0 && simDt > 0) {
+      this.experiment.advanceTo(this.experimentTime);
+      experimentMoving = this.experiment.bodies.some((b) => b.endedAt === null || this.experiment.time - b.endedAt < 12 || b.fragments.some((f) => f.engine.status === 'flying'));
+    }
+
     // Nothing moves on screen when the rotation is frozen, so no frame is needed (the GPU idles).
-    const animated = params.disk && simDt > 0 && params.rotationSpeed > 0;
+    const animated = (params.disk && simDt > 0 && params.rotationSpeed > 0) || experimentMoving;
     let rendered = false;
     if (!this.contextLost && (this.dirty || this.camera.moved || animated)) {
       this.renderNow();
@@ -310,7 +422,10 @@ export class SimulationController {
     }
 
     if (rendered) this.windowFrames += 1;
-    if (now - this.lastTelemetry >= TELEMETRY_INTERVAL_MS) this.publishTelemetry(now);
+    if (now - this.lastTelemetry >= TELEMETRY_INTERVAL_MS) {
+      this.publishTelemetry(now);
+      if (this.experiment.bodies.length > 0) this.publishExperiments();
+    }
   };
 
   private buildFrame(): FrameInputs {
@@ -349,6 +464,7 @@ export class SimulationController {
       time: this.simTime,
       glow: params.glow,
       debugFlatSky: this.debugFlatSky,
+      experiment: this.currentExperimentFrame(),
     };
   }
 

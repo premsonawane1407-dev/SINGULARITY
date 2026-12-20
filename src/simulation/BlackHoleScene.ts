@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene, type Vector4 } from 'three';
 import { orbitBasis, orbitPosition, type OrbitState } from '../camera/orbitMath';
 import { COLOR_SCHEMES, type ColorSchemeId } from '../rendering/colorSchemes';
+import { ExperimentVolume, chooseHalf, type VolumeMarker, type VolumeTrail } from '../rendering/experimentVolume';
 import { BlackHoleMaterial, type ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 
 /** Debug read-back modes of the shader (0 = normal picture). */
@@ -35,6 +36,18 @@ export interface DiskFrame {
   colorScheme: ColorSchemeId;
 }
 
+/** What the experiments contribute to a frame: markers and trails to paint into the 3-D volume the rays sample. */
+export interface ExperimentFrame {
+  /** Changes whenever the content does; the volume is repainted only then. */
+  key: string;
+  markers: readonly VolumeMarker[];
+  trails: readonly VolumeTrail[];
+  /** Largest distance from the hole of anything drawn, M (chooses the size of the volume box). */
+  extent: number;
+  /** Marker brightness. */
+  gain: number;
+}
+
 /** Everything the scene needs to draw one frame. Plain data: no store, no DOM, no physics imports. */
 export interface FrameInputs {
   camera: Readonly<OrbitState>;
@@ -62,6 +75,8 @@ export interface FrameInputs {
   /** Diagnostics only: replace the sky by a flat grey so tests can measure the shadow edge. */
   debugFlatSky?: boolean;
   debugMode?: DebugMode;
+  /** Test particles, photons and stars to draw (null / absent: nothing, and the shader skips the volume entirely). */
+  experiment?: ExperimentFrame | null;
 }
 
 /** Copy a flat list of numbers into an array of vec4 uniforms. */
@@ -80,11 +95,16 @@ export class BlackHoleScene {
   /** Only used to satisfy the renderer; the geometry is already in clip space. */
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   readonly material: BlackHoleMaterial;
+  /** The markers and trails of the experiments, as the 3-D texture the shader samples. */
+  readonly volume = new ExperimentVolume();
+  private volumeKey: string | null = null;
   private readonly geometry = new BufferGeometry();
   private readonly mesh: Mesh;
 
   constructor(constants: ShaderConstants) {
     this.material = new BlackHoleMaterial(constants);
+    this.material.uniforms.uVolume.value.dispose();
+    this.material.uniforms.uVolume.value = this.volume.texture;
     this.geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.mesh = new Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
@@ -129,7 +149,25 @@ export class BlackHoleScene {
     u.uTime.value = frame.time;
     u.uOverlayRings.value = frame.overlays.rings ? 1 : 0;
     u.uOverlayCritical.value = frame.overlays.critical ? 1 : 0;
+    this.updateExperiment(frame.experiment ?? null);
     if (frame.disk.colorScheme !== this.uploadedScheme) this.uploadScheme(frame.disk.colorScheme);
+  }
+
+  private updateExperiment(exp: ExperimentFrame | null): void {
+    const u = this.material.uniforms;
+    if (!exp) {
+      u.uVolOn.value = 0;
+      this.volumeKey = null;
+      return;
+    }
+    if (exp.key !== this.volumeKey) {
+      this.volume.rasterise(exp.markers, exp.trails, chooseHalf(exp.extent, this.volume.half));
+      this.volumeKey = exp.key;
+    }
+    u.uVolOn.value = 1;
+    u.uVolHalf.value = this.volume.half;
+    u.uVolVoxel.value = this.volume.voxel;
+    u.uVolGain.value = exp.gain;
   }
 
   /** The ramp is built in float64 on the CPU (blackbody integrates a spectrum), so it is uploaded only when the scheme changes. */
@@ -145,6 +183,7 @@ export class BlackHoleScene {
   }
 
   dispose(): void {
+    this.volume.dispose();
     this.geometry.dispose();
     this.material.dispose();
   }

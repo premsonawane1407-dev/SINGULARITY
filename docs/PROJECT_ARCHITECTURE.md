@@ -49,15 +49,17 @@ Quality presets only change the render resolution scale and DPR cap in Milestone
 src/
   main.tsx, app/            App, StrictMode, SimulationProvider, ObservatoryLayout, styles.css
   components/               controls/ (Slider, Toggle, Segmented, Tabs, LockedRow, IconButton, icons)
-                            interface/ (TopBar, PhysicsBadge)  panels/ (Info, Controls, ColourTab, ToolsTab, BottomBar)
+                            interface/ (TopBar, PhysicsBadge)  panels/ (Info, Controls, ColourTab, ToolsTab, ExperimentsPanel, BottomBar)
                             overlays/ (PhysicsPanel, SettingsPopover, StatusOverlay)  ObservatoryCanvas
-  hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, Esc, 1–6)
-  stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode)
+  hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, E, Esc, 1–6)
+  stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode),
+                            experimentStore.ts (launcher draft, star radius, readouts of the bodies)
   simulation/               SimulationController, SimulationState (quality budgets, mass presets, spin presets,
                             PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene,
-                            kerrFrameData (per-spin disk table / gain / hot spots and per-view shadow table, cached)
+                            kerrFrameData (per-spin disk table / gain / hot spots and per-view shadow table, cached),
+                            experimentFrame (bodies → markers and trails for the volume; colours, brightness, box-size rule)
   camera/                   CameraController, CameraPresets, orbitMath, viewRay (CPU twin of the shader's pixel→ray code) (+ tests)
-  rendering/                capabilities.ts, colorSchemes.ts (disk colour schemes → 16-stop ramps + legend; + tests), materials/BlackHoleMaterial.ts,
+  rendering/                experimentVolume.ts (96³ RGBA8 emission volume: Gaussian markers, continuous trails, box sizes; + tests), capabilities.ts, colorSchemes.ts (disk colour schemes → 16-stop ramps + legend; + tests), materials/BlackHoleMaterial.ts,
                             postprocessing/PostPipeline.ts, shaders/{blackhole.vert,blackhole.frag, chunks/{noise,starfield}.glsl, index.ts}
   physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO, Kerr (horizons, ISCO, circular orbits, ZAMO frame, Carter potentials),
                             KerrShadow (Bardeen curve → picture-plane table) (+ tests)
@@ -65,13 +67,17 @@ src/
                             kerrHamiltonianReference (test-only, independent integrator), schwarzschildRay (Binet tracer, now a
                             cross-check for spin 0), deflection (independent quadrature, weak/strong-field laws) (+ tests)
   physics/disk/             thinDisk (T(r) profile, Ω(r; a), orbital period, rotation sense, frequency shift g), hotSpots (orbiting patches that follow the ISCO, CPU twin of the shader), novikovThorne (Schwarzschild flux), kerrDisk (Page–Thorne flux for any spin, 128-entry table, g with the ZAMO observer, equal-luminosity gain), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
+  physics/particles/        kerrParticle (Kerr geodesic engine for matter and light: launch map, u-form RK4, Hermite sampling), kerrParticleReference
+                            (test-only independent Hamiltonian integrator), tidal (closed-form Kerr tidal tensor, units), tidalReference (test-only
+                            numerical Riemann tensor), pseudoNewtonian (Paczyński–Wiita model), experiment (launch spec, presets, both engines behind
+                            one interface, trails, the Experiment manager with disruption into fragments) (+ tests)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
-tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, rotation, advanced, observatory, colour, interface, capture (opt-in)
+tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, rotation, advanced, observatory, colour, interface, capture (opt-in)
 docs/                       this folder
 ref/                        user's reference images (never bundled)
 ```
-Planned folders that do **not** exist yet (created only when they hold real code): `src/physics/orbits`, `src/experiments/`, `src/cinematic/`. (Kerr lives in `calculations/`, `geodesics/` and `disk/` next to the Schwarzschild code, and in the one fragment shader: a single integrator serves every spin, P-22.)
+Planned folders that do **not** exist yet (created only when they hold real code): `src/cinematic/`. (The experiments live in `physics/particles/` and the panel; the markers reach the picture through `simulation/experimentFrame` → `BlackHoleScene` → the volume texture the fragment shader samples, P-25.) (Kerr lives in `calculations/`, `geodesics/` and `disk/` next to the Schwarzschild code, and in the one fragment shader: a single integrator serves every spin, P-22.)
 
 ## 4. Dependency evaluation (decision D-05 + "do not install blindly")
 

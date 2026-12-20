@@ -1,6 +1,6 @@
 # Testing
 
-_Last full run: 2026-12-20, end of Milestone 01. Everything below was executed; nothing is claimed that was not run._
+_Last full run: 2026-12-21, end of Milestone 07. Everything below was executed; nothing is claimed that was not run._
 
 ## 1. How to run
 
@@ -16,7 +16,37 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 06 (2026-12-20)
+## 2. Results at the end of Milestone 07 (2026-12-21)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **292 / 292 passed (21 files)** |
+| `npm run build` | succeeds — JS 925.7 kB (259.2 kB gzip; Vite now warns the chunk is over 900 kB, code-splitting is Milestone 09), CSS 17.4 kB |
+| Playwright (Edge, real GPU) | **99 passed, 1 skipped (the opt-in capture spec), 0 failed** in 14.1 min (full run before the last change); after the last change (a new star size removes only stars) the 15 tests of `experiments.spec.ts` and `interface.spec.ts` were run again: 15 passed |
+
+New: `kerrParticle.test.ts` (24), `tidal.test.ts` (10), `pseudoNewtonian.test.ts` (8), `experiment.test.ts` (20), `experimentVolume.test.ts` (9) = 71 tests; browser: `experiments.spec.ts` (new, 9 tests), `interface.spec.ts` extended (Experiments mode at 1440×900, 1280×720 and 390×844, and in the "no green" test), the CPU ray tracer gained an `onStep` hook so the browser test can read its path.
+
+**Key measurements (Milestone 07).**
+
+| What | Result |
+|---|---|
+| Particle engine vs independent Hamiltonian integrator (5 cases incl. photon, retrograde, polar) | agree (V-21) |
+| Conservation of E, L, Q and the mass shell | radial drift 7·10⁻¹⁰, polar ≈ 10⁻⁸ |
+| Schwarzschild periapsis advance vs exact quadrature | 2·10⁻⁶ |
+| Drop from rest: proper time and coordinate time vs the MTW 25.31 closed forms | pass |
+| E = 1 capture threshold (L = 4 M) and photon critical impact parameter 3√3 M | pass |
+| Pole passage (particle over the spin axis) vs a 10× finer run | ≤ 10⁻⁴ (before the curvature limit: 5·10⁻³) |
+| Kerr tidal tensor vs a numerical Riemann tensor (300 random states) | median 8·10⁻⁷, worst 4·10⁻⁵ |
+| GPU image of a marker behind the hole vs float64 ray paths (14 400 rays, spin 0 / 0.9) | lit rays pass within 0.55 / 0.57 M of the marker, dark rays no closer than 0.70 / 0.72 M — one threshold separates them (last run) |
+| Flat space: marker vs projected position (3 markers) | ≤ 0.3 px (the first two; the third was out of frame and was moved in) |
+| Removing the markers | picture identical to the start, 0 pixels differ |
+| **Deliberate bugs put into the shader's volume code (3), each must be caught** | **all 3 caught** — azimuth sign of the marker position (farthest lit path 13.3 M instead of ≈ 0.6 M), box mapping off by 0.05 (marker 20 px away), chord start never advanced (8.1 M) |
+| Shader start-up (compile) | 15.5–16.0 s before → 19.0–19.7 s now (interleaved A/B, three runs each) |
+| Frame time, medium quality, no experiment running | 15.3–15.5 ms before → 16.7–17.4 ms now (+10 %, the cost of the extra guarded code) |
+| Frame time, four bodies in flight | 30 ms (the volume is sampled along every step of every ray near the hole) |
+
+### Results at the end of Milestone 06 (kept for history, 2026-12-20)
 
 | Suite | Result |
 |---|---|
@@ -119,6 +149,11 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `physics/geodesics/kerrRay.test.ts` | 14 | Observer map (tetrad, E_loc, λ, η: ṙ² = R, μ̇² = Θ); spin 0 vs Binet; **vs independent Hamiltonian integrator (V-14)**; conservation along the path; step halving; equatorial ray / axis handled; **rays near the spin axis (strip of 14 pixels × 3 rows × 2 spins vs a ten-times-finer integration; the same test must fail without the pole-approach limiter; a ray with λ = 0 exactly must not bounce off the axis)** |
 | `physics/disk/hotSpots.test.ts` (+3) | 11 | Rate 1/(r^(3/2) + a), spots follow the ISCO (7 … 25 M at a = 0, never inside the inner edge, never beyond the default disk) |
 | `physics/disk/thinDisk.test.ts` (+2) | 15 | Ω(r; a) equals the Kerr circular-orbit value; period 2π (r^(3/2) + a) |
+| `physics/particles/kerrParticle.test.ts` | 24 | **Test-particle engine (V-15, V-21):** launch map on the mass shell (2000+ cases, 10⁻¹¹), circular orbits, the u-form equals the r-form, escape speed, conservation, step halving, Hermite interpolation, Schwarzschild periapsis advance vs exact quadrature, MTW 25.31 drop-from-rest closed forms, E = 1 capture at L = 4 M, photon b_c = 3√3, five cases against the independent Hamiltonian integrator, pole passage |
+| `physics/particles/tidal.test.ts` | 10 | **Tidal tensor (V-23):** Schwarzschild static and Marck closed forms, trace-free, E² − B² = 6 Re Ψ₂², 300 random Kerr states vs a numerical Riemann tensor, p₀² = 1 + |p|², units (g across 2 m) |
+| `physics/particles/pseudoNewtonian.test.ts` | 8 | **Simplified model (V-22):** E and L conserved, Keplerian limit, ISCO stability and plunge, free-fall time, light deflection ≈ ½ of the full model, launch refusal, 1/16 binding energy, the 25 % Ω error stated |
+| `physics/particles/experiment.test.ts` | 20 | **Experiments (V-24):** impact parameters, presets in both models at several spins (and the expected refusals), spin affects the full model only, trails, rewind by replay, clear on world change, cap of 12 bodies, tidal disruption (48 fragments, stretch > 3 R★), swallowed whole at 10⁹ M☉, readable refusal messages, a new star radius removes only the stars |
+| `rendering/experimentVolume.test.ts` | 9 | Emission volume: box sizes and hysteresis, Gaussian marker with the requested colour, minimum size, fading and continuous trails, clearing, voxel size |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
 
@@ -249,8 +284,21 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 **Mutation checks (shader).** Eleven deliberate bugs, each put into the shader alone and run against the named spec; every one must fail:
 S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) · S2 sign of λ in the disk redshift (`kerr.spec`, approaching side) · S3 hot-spot Ω ignoring the spin (`rotation.spec`) · S4 flux-table index mapping (`kerr.spec`, flux) · S5 horizon radius ignoring the spin (`kerr.spec`, inner edge) · S6 frame-dragging term of dφ/dσ removed · S7 shadow-table angle swapped · S8 sign of the azimuthal part of the exit direction · S9 azimuth of the disk crossing mirrored (`blackhole.spec`, azimuth read-back) · S10 sin²θ rebuilt as 1 − μ² (single precision) · S11 no pole-approach limiter (both `kerr.spec`, no seam). **Result: all caught.** Two of them escaped the first versions of the tests (S1 and S9) and led to the close-camera cases and the azimuth read-back (lesson 4k).
 
+**`experiments.spec.ts` — Milestone 07 (9)**
+| launch, follow, clear | the Experiments panel launches a body in each model, lists it, shows readouts, clears it; the model note reads "Exact" / "Approximate" |
+| every example | each of the examples launches in both models, or states why it cannot |
+| refusal | at spin 0.9 the photon-sphere example is refused by the simplified model with the reason on screen; it launches in the full model |
+| hotkey and world change | E opens and closes the mode; bodies keep flying in the observatory view; changing the spin clears them with a notice |
+| capture and escape | a plunging probe is captured, a photon on a flyby escapes, in the running app and on the disk's clock |
+| flat space | a marker appears at its projected pixel (3 markers, ≤ 0.3 px) |
+| empty volume | with no markers the picture is untouched; removing markers restores it exactly |
+| **lensing** (spin 0 and 0.9) | **the GPU image of a marker behind the hole = the one the float64 ray paths predict** (14 400 rays; one threshold separates lit from dark pixels) |
+
+**Mutation checks (experiment volume).** Three deliberate shader bugs, each alone: M1 azimuth sign of the marker position (`lensing`), M2 box mapping offset (`flat space`), M4 chord start never advanced (`lensing`, spin 0.9). **Result: all caught.** (A fourth run hung the browser for 9 minutes and was stopped by hand; its result was obtained on the repeat.)
+
 ## 5. What is **not** tested (be aware)
 
+- **Experiments:** the look of the markers (size, colour, brightness against the disk) is judged by eye from screenshots; torn stars are checked for their stretch (> 3 R★), not against a hydrodynamic simulation; no test of the Bodies list beyond its content; performance with twelve bodies and 48 fragments each is not measured.
 - **Visual appearance** is reviewed by eye from the captured screenshots; there is no pixel-diff baseline yet (Milestone 09).
 - **Browsers:** only Chromium-based Edge. Firefox and Safari are untested.
 - **Real touch devices:** pinch, two-finger pan and the phone layout are implemented and the layout is screenshotted at 390 px, but multi-touch has not been exercised on a device.
@@ -282,6 +330,10 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 4m. **Sample the pixel centre.** A half-pixel error in my own edge sampler looked like a 2 px physics error until the sampler interpolated between pixel centres.
 4n. **Know what your reference cannot reach.** The Hamiltonian reference works in Boyer–Lindquist coordinates and stops at cos θ > 0.9994, so "agrees with the reference" says nothing about rays within 0.035 of the axis. Convergence against the tracer's own finer steps covers that region; neither is a substitute for the other.
 4o. **A step budget is a physical parameter.** Rays that wind near the photon sphere need > 224 steps (the Kerr integrator ≈ 10 % more than the planar one at a = 0: 247 against ≤ 224 for the face-on ray at the critical curve, 30 M away); with the budget as it was they were painted black next to the shadow edge, and two old tests — "the first lit pixel is the photon ring" (blackhole.spec, observatory.spec) — failed by 5.6 and 7 px because the one-pixel sliver of the n ≥ 2 image at the critical curve was no longer drawn. Medium is now 256 steps (low 160, high 320, ultra 448 unchanged), both tests pass again, and the tests read the budget from the quality table instead of repeating the number. The unresolved rays are now drawn with the sky they currently point to and the analytic Bardeen curve sets the edge (0.23 px instead of 1.4–1.7 px); the rays in the axis plane that also wind cost ≈ 60 more steps with the pole limiter, so the azimuth step was loosened from 0.05 to 0.1 rad (1.4° worst-case azimuth error, 26 % fewer steps) to keep them inside the budget.
+4p. **A uniform switch does not make code free.** The first version of the volume sampling used `texture()` inside the ray loop. With the volume switched *off* the frame took 52 ms instead of 15 ms: a gradient-requiring fetch in a loop that ends data-dependently makes the D3D compiler restructure the whole loop. `textureLod(…, 0.0)` (the volume has no mip-maps anyway) brought it to 17 ms. The shader-timing check (start-up and frame time with the feature off, against the committed shader) is now part of every shader change.
+4q. **Pick test geometry that cannot hide the thing.** The first flat-space test put its markers inside the flat picture's black sphere and saw nothing; the third marker was cut by the top of the frame and its centroid was biased. Markers now sit between the camera and the hole and inside the frame, and the test prints where it expected and found them.
+4r. **The key of a cache is part of the test hook.** A debug hook that keyed its frame on "the number of markers" showed the first marker forever when the second had the same count; the browser test caught it because it checked the *position* of three different markers, not just that something was drawn.
+4s. **Run mutation checks with a timeout.** A mutated shader run was left hanging a pipeline for nine minutes; runs now use `timeout` and `--timeout`.
 4. **Accessible names matter.** The mode switch is the radio *Physics* (its `title` is only a tooltip); the time multiplier is the radiogroup *Time multiplier* with radios *0.25× … 4×*.
 
 ## 7. Planned additions
@@ -293,5 +345,5 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 | 03 | **done:** V-05 … V-09 and the per-pixel GPU↔CPU test. **still open:** float32 error study at close range (d < 6 M), measuring GPU conservation drift |
 | 05 | g-factor spot checks against an independent strong-field benchmark (V-10, partly done) |
 | 06 | **done:** V-12, V-13, V-14, V-20. **still open:** rays within 10⁻³ of the axis have no independent (non-self) reference; a float32 error study of the tracer at spin 0.998 close to the horizon; the other GPUs/drivers |
-| 07 | timelike-orbit stability, capture/escape thresholds (V-15) |
+| 07 | **done:** V-15, V-21 … V-25. **still open:** the markers are not validated against a measured image; a many-body performance test; hydrodynamic disruption is out of scope |
 | 09 | context-loss test, Firefox (+ Safari if available), performance budgets, accessibility audit, bundle-size guard |

@@ -146,3 +146,25 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 **Verified.** See `TESTING.md` §2. **Not done (stated in `TASKS.md` §2f and `PHYSICS_SPECIFICATION.md` §10):** spin beyond ±0.998, thick or tilted disks, returning radiation, a band ≲ 1.5 px outside the shadow edge is approximate for rays that wind many times, one GPU/driver only.
 
 **Next.** Milestone 07 (experiments: test particles, orbits, tidal forces) waits for your go-ahead.
+
+## 2026-12-21 — Milestone 07 (Experiments)
+
+**Scope.** "Experiments (test particles, tidal forces, orbits)": launch light, probes and stars next to the hole and watch them bent, captured, escaping or torn apart. Decisions P-23 – P-26.
+
+**Two models, side by side (P-23).** *Full geodesic*: forward-in-time Kerr geodesics for matter and light with the constants E, L, Q, in Mino time. *Simplified*: Newtonian motion in the Paczyński–Wiita potential, with its errors written next to it (no spin, no time dilation, light bent by half). The panel says which one a body uses.
+
+**Physics first, then the picture.** The engine, the tidal tensor, the simplified model and the experiment manager were written and tested before any shader change (71 unit tests). The engine is checked against an independent Hamiltonian integrator, against MTW's drop-from-rest closed forms, an exact periapsis-advance quadrature, the E = 1 capture threshold and the photon critical impact parameter. The tidal tensor is the closed form for a type-D spacetime; it is checked against Marck's formula and against a numerical Riemann tensor of the metric.
+
+**What the tests found (real bugs, not test mistakes).** (1) A photon launched at r = 300 on a near-critical orbit was wrongly scattered once I let the step grow with r: stepping r itself loses the small centrifugal term next to the huge E²r⁴; the engine now steps u = 1/r. (2) A particle passing over the spin axis was off by 5·10⁻³: a limit on the curvature of sin²θ near the axis brought it to 5·10⁻⁶, and |L| is floored at 10⁻⁶. (3) A star could skip the tidal radius when time jumped in one call: advancing is chunked to 2 M. (4) The reference for the tidal tensor was itself inaccurate within 0.3 M of the horizon, so its comparison starts there.
+
+**Bodies inside the ray tracer (P-25) — a major architectural addition.** Sprites over the picture cannot be lensed; so the markers and trails are painted into a 96³ emission volume that the shader samples along every step of every curved ray. A body therefore gets its second image and its arc around the shadow from the same integration as the sky. The GPU image of a marker is compared with the float64 ray paths for 14 400 pixels (one threshold separates lit from dark: 0.55 M against 0.70 M at spin 0, 0.57 M against 0.72 M at spin 0.9); three deliberate shader bugs are caught. **The first version cost 52 ms per frame even with no experiment running** (15 ms before): a `texture()` fetch inside the ray loop makes the D3D compiler restructure the loop. `textureLod` fixed it (17 ms). Start-up went from ≈ 16 s to ≈ 19.5 s.
+
+**Looks.** My first screenshots showed markers as fat white blobs and the trails as thick ribbons. Causes: markers saturated at gain 2.2, trails drawn as beads further apart than a voxel, photons enlarging the volume box (coarser voxels for everything), and the glow (bloom) spreading the bright ones. Fixed: continuous thin faint trails, colours with a brightest channel of 1, lower gain, photons beyond 20 M ignored for the box size. The comb-like teeth in a trail seen through the disk are the disk's own turbulence streaks occluding it, not an artefact.
+
+**Interface (P-26).** A third mode, Experiments (hotkey E), with a Launch / Bodies / About panel; it fits without scroll bars at 1440×900, 1280×720 and the 390×844 phone drawers (the first version was 33 px and 9 px too tall and was tightened), the top bar still fits at phone width, and no UI colour is green (the photon's legend dot is pale blue).
+
+**Verified.** `tsc` clean · Vitest 292 / 292 (21 files) · build JS 925.9 kB (259.3 kB gzip) · Playwright: **99 passed, 1 skipped (the opt-in capture spec), 0 failed** in 14.1 min (full run before the last change); after the last change (a new star size removes only stars) the 15 tests of `experiments.spec.ts` and `interface.spec.ts` were run again: 15 passed.
+
+**Not done.** See `TASKS.md` §2g: light-travel delay and redshift of the markers, hydrodynamics of a disruption (48 non-interacting fragments), markers smaller than about one voxel, anything beyond 80 M, bodies surviving a change of the hole, a many-body performance measurement, other GPUs.
+
+**Next.** Milestone 08 (cinematic mode) waits for your go-ahead.

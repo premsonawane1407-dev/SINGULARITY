@@ -174,6 +174,36 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius
 .locked-list { list-style: none; padding: 0; display: grid; gap: 1px; }
 .locked-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 12px; color: var(--faint); }
 
+/* ── Experiments ────────────────────────────────────────────────────────────────────────────── */
+.experiments-panel { padding-top: 10px; }
+.exp-launch, .exp-bodies, .exp-about { padding-top: 8px; }
+.exp-gap { height: 6px; }
+.experiments-panel .control { padding: 3px 0; }
+.experiments-panel .control-head { margin-bottom: 2px; }
+.experiments-panel .slider { height: 18px; }
+.exp-note { margin-top: 7px; font-size: 11.5px; line-height: 1.4; color: var(--dim); }
+.exp-note strong { color: #fff; font-weight: 600; }
+.exp-problem { color: var(--warn); }
+.select { width: 100%; padding: 6px 10px; border: 0; border-radius: 11px; background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 12px; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.select option { background: #17181b; color: #fff; }
+.exp-actions { display: flex; gap: 8px; margin-top: 10px; }
+.exp-button { flex: 1; padding: 7px 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); transition: background-color 0.15s, color 0.15s; }
+.exp-button:hover:not(:disabled) { background: var(--hover); color: #fff; }
+.exp-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.exp-primary { background: var(--press); color: #fff; box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.exp-list { list-style: none; padding: 0; display: grid; gap: 3px; }
+.exp-row { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.exp-row:hover { background: var(--hover); }
+.exp-row.is-selected { background: var(--press); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.exp-row-model { margin-left: 8px; font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.exp-status { font-size: 11px; color: var(--dim); }
+.exp-status-captured { color: var(--warn); }
+.exp-dot { width: 9px; height: 9px; border-radius: 50%; }
+.exp-dot-photon { background: #d6e4ff; box-shadow: 0 0 8px rgba(200, 218, 255, 0.8); }
+.exp-dot-probe { background: #fff4d2; box-shadow: 0 0 8px rgba(255, 244, 210, 0.7); }
+.exp-dot-star { background: #ffb347; box-shadow: 0 0 8px rgba(255, 179, 71, 0.8); }
+.exp-readouts { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+
 /* ── Bottom bar ─────────────────────────────────────────────────────────────────────────────── */
 .bottombar { position: absolute; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; padding: 8px 14px; border-radius: 26px; }
 .bar-group { display: flex; align-items: center; gap: 8px; }

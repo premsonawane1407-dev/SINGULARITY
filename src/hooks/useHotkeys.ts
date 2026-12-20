@@ -53,9 +53,13 @@ export function useHotkeys(): void {
         case 'P':
           ui.setMode(ui.mode === 'physics' ? 'observatory' : 'physics');
           return;
+        case 'e':
+        case 'E':
+          ui.setMode(ui.mode === 'experiments' ? 'observatory' : 'experiments');
+          return;
         case 'Escape':
           if (ui.settingsOpen) ui.setSettingsOpen(false);
-          else if (ui.mode === 'physics') ui.setMode('observatory');
+          else if (ui.mode !== 'observatory') ui.setMode('observatory');
           return;
         default: {
           const preset = CAMERA_PRESETS.find((p) => p.hotkey === e.key);

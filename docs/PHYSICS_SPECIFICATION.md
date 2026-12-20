@@ -127,13 +127,41 @@ Scene ↔ Boyer–Lindquist: the spin axis is +Y, cos θ = y/r, φ_BL = −atan2
 
 Milestones 01–06: **static observer** at areal radius d (needs acceleration ≈ M/(d²√(1−2M/d)); existence requires d > 2M). Camera minimum d = 3M (decision P-03). Milestone 08: free-fall camera with local-frame aberration and the associated change in apparent shadow size (James et al. 2015, §3.3 style).
 
-## 8. Test particles and experiments (Milestone 07)
+## 8. Test particles and experiments (Milestone 07) **[implemented: `physics/particles/`]**
 
-Two clearly separated models, selectable and labelled:
-1. **Simplified** — pseudo-Newtonian (Paczyński–Wiita) potential `Φ = −M/(r − 2M)`, cheap, qualitatively right (ISCO at 6M).
-2. **Full geodesics** — timelike geodesics in Schwarzschild (then Kerr): integrate (r, φ) with conserved E, L: `(dr/dτ)² = E² − (1 − 2M/r)(1 + L²/r²)`. Capture when r → 2M; escape when E ≥ 1 and r increases beyond a boundary.
-Photons use §3.
-**Tidal forces** (Schwarzschild, radial infall, local free-fall frame): stretch +2M/r³ along the radial direction, squeeze −M/r³ in each transverse direction. Disruption radius estimate r_t ≈ R★ (M_BH/M★)^{1/3} (Newtonian/Roche scaling) — flagged as an estimate; the visual disruption is a model.
+Bodies are launched from the Experiments panel: **light** (a photon), a **probe** (a point mass) or a **star** (a point mass that can be torn apart). Each runs on one of two labelled models. Coordinate time is the disk's clock (one second at 1× is 4.6 M), so a probe on a circular orbit keeps pace with the gas beside it.
+
+### 8.1 Full geodesic model (default)
+
+Forward-in-time geodesics of the Kerr metric for a body of rest mass m (m² = 1 for matter, 0 for light), in Mino time σ (dσ = dτ/Σ for matter). The constants of the motion are E, L and Carter's Q:
+
+```
+R(r)  = [E(r² + a²) − aL]² − Δ [m² r² + (L − aE)² + Q]          (dr/dσ)² = R(r)
+Θ(μ)  = Q − (Q + L² + A) μ² + A μ⁴ ,  A = a²(m² − E²)            (dμ/dσ)² = Θ(μ)   [μ = cos θ]
+dφ/dσ = a[E(r² + a²) − aL]/Δ − aE + L/(1 − μ²)
+dt/dσ = (r² + a²)[E(r² + a²) − aL]/Δ − a(aE(1 − μ²) − L)
+```
+
+- **Launch.** A position, a direction and a speed in the local ZAMO frame (the frame of the static-looking observers dragged with the hole, the same family as the camera) are mapped to E = α p₍₀₎ + ωL, L = ϖ p₍φ₎ and Q = p_θ² + μ²[a²(m² − E²) + (A_Kerr/Σ) p₍φ₎²]. |L| is floored at 10⁻⁶ (a particle exactly over a pole needs its azimuth to swing by π).
+- **Integration.** RK4 on (u = 1/r, u̇, μ, μ̇, φ, t, τ) with ü = ½ U′(u), U(u) = (E + (a²E − aL)u²)² − (1 − 2u + a²u²)(m² + Ku²). Stepping r itself fails at large radius: the truncation error of the huge E²r⁴ term swamps the small centrifugal term (a near-critical photon launched at r = 300 was wrongly scattered; found by a test). The step is the smallest of the radial, polar, azimuthal-rate, time (0.4·max(1, r/25)/|dt/dσ|), pole-approach (0.8) and pole-curvature (0.15 √(q/|q̈|) for sin²θ < 0.05) limits.
+- **Outcomes.** Captured at r < r₊ + 0.01 M (a distant observer would see it freeze; the marker fades out); escaped at r > 400 M moving outward with E ≥ 1 (or light); "far away" beyond 3000 M. The engine runs forward only: rewinding the clock replays from the launch.
+- **Clock and speed readouts.** `localMotion`: the speed and Lorentz factor measured by the ZAMO, and dτ/dt (the clock rate).
+
+### 8.2 Simplified model
+
+Newtonian motion in the Paczyński–Wiita potential Φ = −M/(r − 2M), RK4. It has the right ISCO (6 M), marginally bound orbit (4 M) and binding energy (1/16), and **no** spin, **no** time dilation, **no** speed limit and an angular velocity 25 % too high at r = 10 M. Light is a Newtonian corpuscle: it is bent by about half the true angle (4M/b). Capture at r ≤ 2.01 M. It is exactly what its label says; it exists so the effect of the full treatment can be seen.
+
+### 8.3 Tidal forces
+
+Kerr is type D. In Carter's orthonormal frame the complex tensor 𝓠 = E + iB is Ψ₂·diag(2, −1, −1) with Ψ₂ = −M/(r − ia cos θ)³. An observer with 3-velocity v (boost ζ, direction n) sees 𝓠′ = Λ 𝓠 Λᵀ with the complex rotation Λ = cosh ζ·1 + i sinh ζ [n]ₓ + (1 − cosh ζ) n nᵀ; the tidal tensor is E′ = Re 𝓠′ and the relative acceleration is D²ξ = −E′ξ (negative eigenvalue: stretching, positive: squeezing). The human readout is the stretching across 2 m, in g (4.3·10⁶ M☉ at the horizon ≈ 10⁻⁴ g; 10 M☉ ≈ 10⁷ g). Validated against Marck's closed form for Schwarzschild and against a numerical Riemann tensor of the metric (V-23).
+
+### 8.4 Stars and disruption
+
+A star is a single geodesic until it crosses the tidal radius r_t = R★ (M_BH/M★)^{1/3} (an order-of-magnitude estimate, flagged as such; ≈ 18 M for 1 R☉ and 1 M☉ at 4.3·10⁶ M☉; inside the horizon above ≈ 10⁹ M☉, where it is swallowed whole). Then it becomes **48 pressureless comoving fragments** spread over the star's size, each following its own geodesic from the star's position and velocity: no self-gravity, no pressure, no shocks, no nuclear burning. The cloud's stretch along the orbit is the measurable outcome (> 3 R★ in the tests). This is a labelled model of a disruption, not a simulation of one.
+
+### 8.5 What is not modelled
+
+Light-travel delay (bodies are drawn where they are *now*), redshift and Doppler shifting of the markers' light, gravitational radiation and back-reaction, the star's own gravity, the disk's interaction with a body, bodies beyond 80 M from the hole (not drawn), and the hole's growth.
 
 ## 9. Validation plan
 
@@ -158,7 +186,12 @@ Photons use §3.
 | V-18 | Novikov–Thorne flux: closed form vs numerical quadrature of the general formula; F ∝ (r−6)²; peak radius; large-r law | Page & Thorne 1974 (formula derived here) | 2·10⁻⁶ | 05 | **Passing** — `novikovThorne.test.ts` |
 | V-19 | **Energy conservation:** 4π ∫ r E F dr equals the binding energy 1 − √(8/9) | Page & Thorne 1974 | 1·10⁻⁴ | 05 | **Passing** — `novikovThorne.test.ts` |
 | V-20 | Page–Thorne flux for Kerr: numerical flux (quadrature of the general formula) vs the published closed form; **energy conservation** 4π ∫ r E F dr = 1 − E_isco for a = −0.998 … 0.998; GPU table lookup vs the CPU flux | Page & Thorne 1974 (closed form 15n) | 1e-5 / 1e-3 / 1 % | 06 | **Passing** — worst difference 5.0·10⁻⁶; conservation to 3 digits; GPU lookup within 0.95 % at spins 0 / 0.9 / 0.998 / −0.7 (`kerrDisk.test.ts`, `kerr.spec.ts`) |
-| V-15 | Timelike orbits: ISCO stability, capture/escape thresholds, E/L conservation | analytic | 1e-8 | 07 | not started |
+| V-15 | Timelike orbits: circular-orbit speed and period, ISCO stability, E = 1 capture threshold (L = 4 M), photon critical impact parameter 3√3 M, drop-from-rest τ and t (MTW 25.31 closed forms), Schwarzschild periapsis advance vs exact quadrature, E/L/Q/mass-shell conservation, step-halving | analytic closed forms | 1e-6 … 1e-11 | 07 | **Passing** — `kerrParticle.test.ts` (24 tests): launch map on the mass shell to 1e-11 for 2000+ cases; conservation drift 7·10⁻¹⁰ (radial) / 10⁻⁸ (polar); periapsis advance 2·10⁻⁶; pole pass ≤ 10⁻⁴ against a 10× finer run |
+| V-21 | Kerr particle and photon paths vs an independent Hamiltonian integrator (Dormand–Prince in Boyer–Lindquist coordinates, `kerrParticleReference.ts`, not shared with the engine) | independent integration | 1e-6 | 07 | **Passing** — five cases incl. retrograde, polar and high-spin |
+| V-22 | Simplified model: E and L conserved, Keplerian limit, ISCO 6 M stability and plunge at 4.8 M, binding 1/16, light deflection ≈ ½ of the full model's | PW potential closed forms | 1e-9 / 5 % | 07 | **Passing** — `pseudoNewtonian.test.ts` (8 tests) |
+| V-23 | Kerr tidal tensor: Schwarzschild static and Marck's closed form for a general orbit, trace-free, E² − B² = 6 Re Ψ₂², and 300 random Kerr states vs a numerical Riemann tensor of the metric (finite differences, `tidalReference.ts`) | Marck 1983 / Riemann tensor | median 8·10⁻⁷, worst 4·10⁻⁵ (states ≥ 0.3 M above the horizon; the reference's own stencil fails closer) | 07 | **Passing** — `tidal.test.ts` (10 tests) |
+| V-24 | Experiments: presets run in both models and spins, impact parameters, rewind by replay, tidal disruption (48 fragments, stretch > 3 R★), swallowed whole at 10⁹ M☉, world change clears bodies | self-consistency | — | 07 | **Passing** — `experiment.test.ts` (18 tests) |
+| V-25 | Bodies drawn in the ray tracer: the GPU image of a marker behind the hole is the one the float64 ray paths predict (lit pixels = rays that pass within one threshold of the marker, 14 400 rays, spins 0 and 0.9); in flat space the marker is at its projected pixel; the volume is invisible when empty | float64 CPU tracer (`onStep` hook) | farthest lit path 0.55 / 0.57 M vs nearest dark 0.70 / 0.72 M (spin 0 / 0.9); flat: ≤ 0.3 px | 07 | **Passing** — `experiments.spec.ts`; checked to fail with the azimuth sign, the box mapping and the chord start each deliberately broken |
 
 A mode is promoted from "not validated" to "validated" in the UI only when every check in its row set passes in CI.
 
@@ -167,6 +200,7 @@ A mode is promoted from "not validated" to "validated" in the UI only when every
 - Hot spots are a visual model (see §4): no shear, no light-travel delay, fixed orbits.
 - Milestone 01 does **no** lensing, disk, redshift or Doppler; the background is not distorted.
 - Spin is limited to |a| ≤ 0.998 (Thorne limit). The disk is thin, flat and always circulates in +φ. The returning radiation and the disk's self-lensing are ignored. Rays that wind many times just outside the shadow are masked by the analytic shadow curve rather than integrated to the end (a band ≲ 1.5 px).
+- Experiments (§8): the simplified model is a labelled approximation; torn stars are non-interacting fragments; markers are snapshots (no light-travel delay or redshift) and no smaller than about one voxel of the 96³ volume (0.2 – 1.7 M depending on the box); nothing beyond 80 M from the hole is drawn; a body that crosses r₊ + 0.01 M is "captured" although a distant observer would see it freeze.
 - The background is procedural noise, not a measured sky.
 - The photon-ring, turbulence and colour mapping will be visual modelling choices as documented in §4–§5.
 - The Blackbody scheme shows the *colour* of a thermal spectrum; it does not model the disk spectrum (no spectral hardening, no band-limited detector response, no emission lines). The CIE colour-matching functions are an analytic fit (≈ 1 %).

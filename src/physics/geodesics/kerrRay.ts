@@ -96,6 +96,11 @@ export interface KerrRayInput {
   poleApproach?: number;
   azimuthStep?: number;
   rExit?: number;
+  /**
+   * Test hook: called with the scene position of the ray at its start and after every step (the path the integrator walks,
+   * which the browser tests compare with what the GPU draws). Does not change the trace.
+   */
+  onStep?: (position: Vec3) => void;
 }
 
 export interface KerrRayResult {
@@ -294,6 +299,15 @@ export function traceKerrRay(input: KerrRayInput): KerrRayResult {
     return { status, ...base };
   };
 
+  const reportStep = input.onStep;
+  const report = () => {
+    if (!reportStep) return;
+    const rr = 1 / u;
+    const sn = Math.sqrt(Math.max(1 - mu * mu, 0));
+    reportStep(v(rr * sn * Math.cos(-phi), rr * mu, rr * sn * Math.sin(-phi)));
+  };
+  report();
+
   while (steps < maxSteps) {
     if (u <= uExit * (1 + 1e-5) && ud < 0) return finish('escaped'); // r ≥ rExit and moving outward
     if (u > uCapture) return finish('captured');
@@ -363,6 +377,7 @@ export function traceKerrRay(input: KerrRayInput): KerrRayResult {
     mu = muNew;
     mud = mudNew;
     phi = phiNew;
+    report();
   }
   return finish('unresolved');
 }

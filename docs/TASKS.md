@@ -1,6 +1,6 @@
 # Task Tracker
 
-**Statuses:** `Not started` · `In progress` · `Blocked` · `Completed` (implemented and seen working) · `Verified` (an automated test passes and is named). Nothing is `Verified` without a named passing test. _Updated 2026-12-20._
+**Statuses:** `Not started` · `In progress` · `Blocked` · `Completed` (implemented and seen working) · `Verified` (an automated test passes and is named). Nothing is `Verified` without a named passing test. _Updated 2026-12-21._
 
 ## 1. Milestones
 
@@ -12,7 +12,7 @@
 | 04 | Interactive observatory (orbit/zoom/pan, presets, parameter controls, time controls — **master roadmap wording**) | **Completed — awaiting your review** | Most of it already existed from 01–03; what was missing is added (overlays, disk size, shareable links, image export, reset, hotkeys). Items in §2c. _Earlier wording "annotations, overlays, shareable state" was my own label; annotations belong to Milestone 08 (see P-13)._ |
 | 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | **Completed — awaiting your review** | Relativistic disk profile, inspectable higher-order images with a numerical check, turbulence that no longer winds into rings. Redshift/Doppler were already exact (M03–M04). Items in §2e; what was *not* done is listed there |
 | 06 | Kerr | **Completed — awaiting your review** | Spinning hole: Carter-constant ray tracer (GPU and an independent float64 twin), ZAMO observer, Bardeen shadow, Page–Thorne disk with the true ISCO and redshift, spin slider and presets. Items in §2f; what was *not* done is listed there. Replaces the integrator of Milestone 03 (P-22) |
-| 07 | Experiments (test particles, tidal forces, orbits) | Not started | |
+| 07 | Experiments (test particles, tidal forces, orbits) | **Completed — awaiting your review** | Light, probes and stars launched next to the hole on two labelled physics models, drawn *through* the ray tracer so they are lensed like everything else; tidal forces and star disruption. Items in §2g; what was *not* done is listed there. Adds an emission volume to the shader (P-25) |
 | 08 | Cinematic mode | Not started | |
 | 09 | Optimisation and release | Not started | |
 
@@ -134,6 +134,24 @@ Scope note (P-22): the roadmap line is "Kerr". The Schwarzschild tracer (a plana
 
 **Not done (stated honestly):** spin beyond ±0.998; a thick or tilted disk (the disk is flat and always turns in +φ, a negative spin is a retrograde disk); the hole's own light-travel delay and returning radiation; the sky is lensed in position only (as before); the flat (lensing off) picture uses the mean shadow radius and ignores frame dragging; rays that wind more than ≈ 4 times near the shadow edge are redrawn at 5× sampling but the last ≈ 1 px band outside the edge is approximate (rays that run out of steps are drawn with the sky and masked by the analytic shadow curve, so the *edge* is exact); the Kerr step costs more than the old one (frame times in TESTING.md); still tested on one GPU/driver only.
 
+## 2g. Milestone 07 — items
+
+Scope note (P-23 – P-26): the roadmap line is "Experiments (test particles, tidal forces, orbits)". Two models, side by side and labelled — *full geodesic* (Kerr) and *simplified* (Paczyński–Wiita) — and one new rendering path, the emission volume.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 7.01 | **Full-geodesic engine**: massive particles and photons in Kerr, Mino time, constants E, L, Q, integrated in u = 1/r with step limits for the radial, polar, azimuthal, time, pole-approach and pole-curvature motion; capture, escape, "far away"; rewind by replay | **Verified** | `kerrParticle.test.ts` (24): against an independent Hamiltonian integrator, conservation, MTW 25.31 closed forms, periapsis advance 2·10⁻⁶, E = 1 capture threshold, b_c = 3√3 |
+| 7.02 | **Simplified model** (Paczyński–Wiita), labelled, with its errors stated (no spin, no time dilation, light bent by half, Ω 25 % high at 10 M) | **Verified** | `pseudoNewtonian.test.ts` (8) |
+| 7.03 | **Tidal tensor** (closed form for Kerr, any observer) and the human readout (g across 2 m) | **Verified** | `tidal.test.ts` (10): Marck's closed form, a numerical Riemann tensor (300 states, median 8·10⁻⁷) |
+| 7.04 | **Stars and disruption**: a star is one geodesic until it crosses the tidal radius, then 48 pressureless fragments; swallowed whole above ≈ 10⁹ M☉; star radius control | **Verified** | `experiment.test.ts` (stretch > 3 R★, swallowed whole) |
+| 7.05 | **Launcher and presets**: light / probe / star, start distance, speed (× circular orbit), direction, tilt, nine examples (circular, eccentric, plunge, drop, flyby, photon sphere, light bending, light capture, tidal); refusals explained | **Verified** | `experiment.test.ts`, `experiments.spec.ts` (every example in both models; refusal) |
+| 7.06 | **Bodies drawn inside the ray tracer** (P-25): 96³ emission volume sampled along every ray step (curved) and marched (flat); trails; fading of captured bodies | **Verified** | `experimentVolume.test.ts` (9); `experiments.spec.ts`: the GPU image of a marker equals the float64 ray paths' prediction (spins 0 and 0.9), flat-space projection ≤ 0.3 px, empty volume leaves the picture untouched; three deliberate shader bugs caught |
+| 7.07 | **Experiments mode** in the top bar (hotkey E) with Launch / Bodies / About tabs; live readouts (distance, speed, clock rate, orbits, tide, fragments); the model note; world changes clear the bodies with a notice | **Verified** | `experiments.spec.ts`; interface audits at 1440×900, 1280×720, 390×844: no scroll bar, nothing clipped, top bar fits, no green |
+| 7.08 | Controller and clock: bodies advance on the disk's clock (1 s at 1× = 4.6 M), the GPU idles when nothing moves | **Completed** | `experiments.spec.ts` (capture / escape on the running app) |
+| 7.09 | Docs: P-23 – P-26, physics specification §8, validation V-15 / V-21 – V-25, this list, TESTING | **Completed** | this commit |
+
+**Not done (stated honestly):** light-travel delay and redshift of the markers (they are a snapshot of "now"); gravitational radiation and back-reaction; hydrodynamics of a disruption (the star is 48 non-interacting fragments); markers smaller than about one voxel (0.2 – 1.7 M); anything beyond 80 M from the hole; bodies surviving a change of the black hole (they are cleared); experiments in share links; frame time with many bodies is not measured (four bodies: 30 ms against 17 ms at medium quality); the shader is ≈ 3.5 s slower to start and ≈ 10 % slower per frame even with no body, still on one GPU/driver only.
+
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
 | Ref | Item |
@@ -160,6 +178,7 @@ Scope note (P-22): the roadmap line is "Kerr". The Schwarzschild tracer (a plana
 7. Tested on Chromium (Edge) only.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera, the visual settings and the spin (`sp`) — not time or pause.
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
-12. **Start-up time:** the ray-tracing shader takes ≈ 18 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
+13. **Experiments (Milestone 07):** see §2g "Not done". The markers are a snapshot, drawn at least one voxel of the 96³ volume wide, and nothing beyond 80 M is drawn; the simplified model is an approximation by design.
+12. **Start-up time:** the ray-tracing shader takes ≈ 19 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
 11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.
 10. Colour schemes recolour the disk only; the sky, the glow and the amber overlays keep their colours. The Blackbody colour uses a visualisation temperature scale (6 000 K nominal peak), not a model of a real disk spectrum; no spectral lines, band-limited detector response or colour-blind simulation.

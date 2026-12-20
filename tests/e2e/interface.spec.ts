@@ -13,6 +13,13 @@ const VIEWPORTS = [
 ];
 
 /** Measures the width/height of any scroll-bar gutter and reports panels whose content does not fit. */
+/** Experiments mode with bodies in flight: the fullest the panel gets (a star launcher with its size slider, six bodies listed). */
+async function fillExperiments(page: Page) {
+  await page.getByRole('radio', { name: 'Experiments', exact: true }).click();
+  await page.getByRole('radio', { name: 'Star', exact: true }).click();
+  for (let i = 0; i < 6; i++) await page.getByTestId('exp-launch').click();
+}
+
 async function scrollAudit(page: Page) {
   return page.evaluate(() => {
     const gutters: string[] = [];
@@ -29,6 +36,9 @@ async function scrollAudit(page: Page) {
         if (gutter > 0.5) gutters.push(`${label}: ${gutter}px horizontal gutter`);
       }
     }
+    // the top bar must also stay inside the screen (three mode tabs + four buttons on a phone)
+    const bar = document.querySelector<HTMLElement>('.topbar');
+    if (bar && bar.scrollWidth > bar.clientWidth + 1) clipped.push(`topbar: content ${bar.scrollWidth}px > box ${bar.clientWidth}px`);
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('.panel, .physics-panel, .popover'))) {
       if (el.scrollHeight > el.clientHeight + 1) clipped.push(`${el.className}: content ${el.scrollHeight}px > box ${el.clientHeight}px`);
     }
@@ -64,6 +74,17 @@ test.describe('Interface — neutral liquid glass, no scroll bars', () => {
         audit = await scrollAudit(page);
         expect(audit.gutters, `scroll-bar gutters (physics: ${name})`).toEqual([]);
         expect(audit.clipped, `panels that need scrolling (physics: ${name})`).toEqual([]);
+      }
+      await page.getByRole('radio', { name: 'Observatory', exact: true }).click();
+
+      // Experiments mode, every tab, with a full launcher and six bodies listed.
+      await fillExperiments(page);
+      for (const name of ['Bodies', 'About', 'Launch']) {
+        await page.getByRole('tab', { name }).click();
+        audit = await scrollAudit(page);
+        expect(audit.gutters, `scroll-bar gutters (experiments: ${name})`).toEqual([]);
+        expect(audit.clipped, `panels that need scrolling (experiments: ${name})`).toEqual([]);
+        expect(audit.pageScrolls).toBe(false);
       }
       await page.getByRole('radio', { name: 'Observatory', exact: true }).click();
 
@@ -106,6 +127,16 @@ test.describe('Interface — neutral liquid glass, no scroll bars', () => {
       expect(audit.clipped, `drawer needs scrolling (phone, controls: ${name})`).toEqual([]);
       expect(audit.pageScrolls).toBe(false);
     }
+    // Experiments mode on a phone: its panel is a drawer too.
+    await fillExperiments(page);
+    for (const name of ['Bodies', 'About', 'Launch']) {
+      await page.getByRole('tab', { name }).click();
+      const audit = await scrollAudit(page);
+      expect(audit.gutters, `gutters (phone, experiments: ${name})`).toEqual([]);
+      expect(audit.clipped, `drawer needs scrolling (phone, experiments: ${name})`).toEqual([]);
+      expect(audit.pageScrolls).toBe(false);
+    }
+    await page.getByRole('radio', { name: 'Observatory', exact: true }).click();
     await page.getByTestId('toggle-left').click();
     const info = await scrollAudit(page);
     expect(info.clipped, 'drawer needs scrolling (phone, information)').toEqual([]);
@@ -129,6 +160,8 @@ test.describe('Interface — neutral liquid glass, no scroll bars', () => {
   test('interface colours are neutral — no green anywhere in the UI layer', async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[0]!);
     await openObservatory(page);
+    await fillExperiments(page); // the Experiments panel and its coloured markers' legend dots
+    await page.getByRole('tab', { name: 'Bodies' }).click();
     await page.getByRole('radio', { name: 'Physics', exact: true }).click(); // include its colours too
     await page.getByTestId('settings').click();
 
