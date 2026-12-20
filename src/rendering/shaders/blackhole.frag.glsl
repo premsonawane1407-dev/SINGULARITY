@@ -45,6 +45,11 @@ uniform float uDiskTemp;     // colour-temperature scale
 uniform float uDiskBright;   // intensity scale
 uniform float uDoppler;      // exponent applied to g (1 = physical)
 uniform float uDiskSpin;     // visual rotation speed (not physical time)
+uniform float uProfile;      // 0 = relativistic (Novikov–Thorne) flux table, 1 = Newtonian-limit formula
+uniform float uProfileGain;   // keeps both profiles at equal integrated brightness
+uniform float uTurbulence;   // strength of the plasma turbulence, 1 = default
+uniform float uImageSel;     // 0 all images, 1 direct (n = 0), 2 secondary (n = 1), 3 ring (n >= 2)
+uniform vec4 uFluxTab[(FLUX_N + 3) / 4];   // ln q table, q = F / (F_max (r - 6)^2), 128 entries
 uniform float uSpotsOn;      // 1 = draw the orbiting hot spots
 uniform float uSpotBoost;    // fractional temperature increase at a spot's centre
 uniform vec4 uSpots[HOT_SPOT_COUNT];   // radius, azimuth at t = 0, arc sigma, radial sigma (M, radians)
@@ -83,21 +88,59 @@ vec3 diskRamp(float t) {
   return c;
 }
 
-// Streaky, ring-like turbulence: long along the orbit, thin across it, sheared by the Keplerian
-// rotation (inner gas laps the outer gas). Seam-free because the azimuth enters through cos/sin.
-// `footprint` is the radial size (M) of one pixel on the disk; features smaller than that would
-// alias, so each noise octave fades to its mean value once a pixel covers it (a cheap texture LOD).
+// Relativistic thin-disk flux F(r)/F_max from the table built on the CPU (physics/disk/novikovThorne.ts).
+// The table holds ln q with q = F / (F_max (r - 6)^2); F vanishes quadratically at the ISCO.
+float fluxRel(float r) {
+  float x = clamp(r - 6.0, 0.0, FLUX_RMAX - 6.0);
+  float s = clamp(x * (float(FLUX_N) - 1.0) / (FLUX_RMAX - 6.0), 0.0, float(FLUX_N) - 1.0001);
+  int i = int(s);
+  float f = s - float(i);
+  int j = i + 1;
+  float a = uFluxTab[i >> 2][i & 3];
+  float b = uFluxTab[j >> 2][j & 3];
+  return exp(mix(a, b, f)) * x * x;
+}
+
+// Plasma turbulence: streaks that are long along the orbit and thin across it, sheared by the Keplerian
+// rotation (inner gas laps the outer gas). Shear alone winds any pattern into ever tighter rings, which is
+// why the disk used to turn into smooth rings after a minute. Real turbulence is short-lived, so each
+// realisation lives for TURB_LIFE spin-seconds and is cross-faded with the next one: two layers half a life
+// apart, with triangle weights that always sum to 1 (a new layer enters at weight 0). Seam-free because the
+// azimuth enters through cos/sin. `footprint` is the radial size (M) of one pixel on the disk; each noise
+// octave fades to its mean once a pixel covers it (a cheap texture LOD).
+//
 // The disk turns about +Y, which carries +X toward -Z: the azimuth atan(z, x) of a gas parcel DEcreases with
-// time. Noise features are therefore advected with "az + omega t". (This is the sense under which the
-// frequency shift g makes the approaching side blue; the previous "az - omega t" ran the other way.)
-float diskTexture(float r, float az, float footprint) {
+// time, so features are advected with "az + omega t" (the sense under which g makes the approaching side blue).
+const float TURB_LIFE = 120.0;
+const float TURB_MEAN = 0.80;   // mean of the texture below, so brightness is unchanged on average
+
+float turbulenceLayer(float r, float az, float footprint, float age, float seed) {
   float omega = pow(r, -1.5);
-  float adv = az + omega * uTime * uDiskSpin;
-  vec3 coarse = vec3(cos(adv) * 2.4, sin(adv) * 2.4, r * 0.95);
-  vec3 fine = vec3(cos(adv + 1.7) * 1.1, sin(adv + 1.7) * 1.1, r * 3.4 + 3.1);
+  float adv = az + omega * age;
+  vec3 coarse = vec3(cos(adv) * 2.4, sin(adv) * 2.4, r * 0.95 + seed);
+  vec3 fine = vec3(cos(adv + 1.7) * 1.1, sin(adv + 1.7) * 1.1, r * 3.4 + 3.1 + seed * 1.7);
   float n1 = mix(0.5, fbm3(coarse), 1.0 - smoothstep(0.35, 1.1, footprint));
   float n2 = mix(0.5, valueNoise3(fine), 1.0 - smoothstep(0.10, 0.40, footprint));
   return mix(0.30, 1.35, n1) * mix(0.72, 1.22, n2);
+}
+
+float diskTexture(float r, float az, float footprint) {
+  float tau = uTime * uDiskSpin / TURB_LIFE;
+  float sum = 0.0;
+  float norm = 0.0;
+  // Two layers half a life apart. ONE call site inside a loop: the GPU compiler would otherwise duplicate the
+  // noise code, and shader start-up time grows with it (see docs/TESTING.md lesson 0b).
+  for (int L = 0; L < 2; L++) {
+    float t = tau + 0.5 * float(L);
+    float k = floor(t);
+    float f = t - k;
+    float w = 1.0 - abs(2.0 * f - 1.0);          // 0 when the layer is born, 1 in mid-life, 0 when it dies
+    float v = turbulenceLayer(r, az, footprint, f * TURB_LIFE, 13.7 * mod(2.0 * k + float(L), 997.0));
+    sum += w * (v - TURB_MEAN);
+    norm += w * w;
+  }
+  float mixed = TURB_MEAN + sum * inversesqrt(norm);   // variance-preserving blend (the weights sum to 1)
+  return max(TURB_MEAN + uTurbulence * (mixed - TURB_MEAN), 0.04);
 }
 
 // Orbiting hot spots: Gaussian patches, each on a circular orbit at its own Keplerian rate (inner ones lap
@@ -126,14 +169,18 @@ vec3 rampLookup(float s) {
 
 // Radiance and opacity of the disk at radius r, disk azimuth az, with frequency-shift factor g.
 vec4 diskShade(float r, float az, float g, float footprint) {
-  float x = r / uDiskRadii.x;
-  float profile = pow(x, -0.75) * pow(max(1.0 - inversesqrt(x), 0.0), 0.25);
-  float tHat = profile / DISK_PEAK;                 // temperature relative to its peak, in [0, 1]
+  float tHat;                                       // temperature relative to its peak, in [0, 1]
+  if (uProfile < 0.5) {
+    tHat = pow(max(fluxRel(r), 0.0), 0.25);         // relativistic: T = (F / F_max)^(1/4)
+  } else {
+    float x = r / uDiskRadii.x;
+    tHat = pow(x, -0.75) * pow(max(1.0 - inversesqrt(x), 0.0), 0.25) / DISK_PEAK;   // Newtonian limit
+  }
   float geff = pow(max(g, 1e-3), uDoppler);         // damped or physical frequency shift
   if (uSpotsOn > 0.5) tHat *= 1.0 + uSpotBoost * min(hotSpotField(r, az), 1.2);   // hot patches are warmer than the gas around them
   float tObs = tHat * uDiskTemp * geff;             // observed colour temperature (relative)
   float t2 = tObs * tObs;
-  float intensity = t2 * t2;                        // bolometric surface brightness ∝ (g T)⁴
+  float intensity = t2 * t2 * uProfileGain;         // bolometric surface brightness ∝ (g T)⁴
   // Hue from the selected scheme; brightness stays the bolometric (g T)^4 for the physical schemes, while the
   // false-colour maps carry their value in the colour and only need enough level to read.
   vec3 hue;
@@ -221,6 +268,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
       if (nextCross < 1e-7) nextCross += PI;
     }
 
+    int planeN = 0;
     int budget = int(uMaxSteps);
     for (int i = 0; i < MAX_STEPS; i++) {
       if (i >= budget) break;
@@ -254,9 +302,12 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
         nextCross += PI;
         if (u > 0.0 && u < U_HORIZON) {
           float r = 1.0 / u;
+          // image order of this crossing: n = number of disk-plane crossings met so far along the ray
+          bool shown = uImageSel < 0.5 || (uImageSel < 1.5 ? planeN == 0 : (uImageSel < 2.5 ? planeN == 1 : planeN >= 2));
+          planeN += 1;
           if (r >= rin && r <= rout) {
             if (tr.firstDiskR < 0.0) tr.firstDiskR = r;
-            if ((uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {
+            if (shown && (uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {
               vec3 pos = r * (cos(phi) * e1 + sin(phi) * e2);
               float az = atan(pos.z, pos.x);
               float g = sqrt(max(1.0 - 3.0 / r, 0.0)) / ((1.0 - pow(r, -1.5) * lambda) * sqrt(f0));
@@ -296,7 +347,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
         float r = length(pos.xz);
         if (r >= rin && r <= rout) {
           tr.firstDiskR = r;
-          if ((uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {
+          if ((uImageSel < 0.5 || uImageSel < 1.5) && (uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {   // flat rays: only the direct image exists
             float footprint = pixelAngle * t / max(abs(rayDir.y), 0.03);
             vec4 s = uDisk > 0.5 ? diskShade(r, atan(pos.z, pos.x), 1.0, footprint) : vec4(0.0);
             tr.radiance += transmit * (s.a * s.rgb + ringOverlay(r, footprint));

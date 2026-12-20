@@ -20,6 +20,10 @@ export interface ShaderConstants {
   diskPeak: number;
   /** Orbiting hot spots as [radius, azimuth at t = 0, arc σ, radial σ] (M, radians). */
   hotSpots: ReadonlyArray<readonly [number, number, number, number]>;
+  /** ln q table of the relativistic disk flux (see physics/disk/novikovThorne.ts), 128 entries. */
+  fluxTable: ArrayLike<number>;
+  /** Radius the flux table ends at, M. */
+  fluxTableRMax: number;
   /** Compile-time loop bound; the quality preset chooses the actual budget at run time. */
   maxSteps: number;
 }
@@ -45,6 +49,11 @@ export interface BlackHoleUniforms {
   uDoppler: IUniform<number>;
   uDiskSpin: IUniform<number>;
   uSpotsOn: IUniform<number>;
+  uProfile: IUniform<number>;
+  uProfileGain: IUniform<number>;
+  uTurbulence: IUniform<number>;
+  uImageSel: IUniform<number>;
+  uFluxTab: IUniform<Vector4[]>;
   uSpotBoost: IUniform<number>;
   uSpots: IUniform<Vector4[]>;
   uTime: IUniform<number>;
@@ -87,6 +96,8 @@ export class BlackHoleMaterial extends ShaderMaterial {
         DISK_PEAK: glslFloat(constants.diskPeak),
         MAX_STEPS: String(Math.round(constants.maxSteps)),
         HOT_SPOT_COUNT: String(Math.max(1, constants.hotSpots.length)),
+        FLUX_N: String(constants.fluxTable.length),
+        FLUX_RMAX: glslFloat(constants.fluxTableRMax),
       },
       uniforms: {
         uResolution: { value: new Vector2(1, 1) },
@@ -108,6 +119,20 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uDoppler: { value: 0.3 },
         uDiskSpin: { value: 4.6 },
         uSpotsOn: { value: 0 },
+        uProfile: { value: 0 },
+        uProfileGain: { value: 1 },
+        uTurbulence: { value: 1 },
+        uImageSel: { value: 0 },
+        uFluxTab: {
+          value: Array.from({ length: Math.ceil(constants.fluxTable.length / 4) }, (_, i) =>
+            new Vector4(
+              constants.fluxTable[4 * i] ?? 0,
+              constants.fluxTable[4 * i + 1] ?? 0,
+              constants.fluxTable[4 * i + 2] ?? 0,
+              constants.fluxTable[4 * i + 3] ?? 0,
+            ),
+          ),
+        },
         uSpotBoost: { value: 0 },
         uSpots: {
           value: Array.from({ length: Math.max(1, constants.hotSpots.length) }, (_, i) => {

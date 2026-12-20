@@ -16,7 +16,18 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results after the visible-rotation work (2026-12-20)
+## 2. Results at the end of Milestone 05 (2026-12-20)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **162 / 162 passed (12 files)** |
+| `npm run build` | succeeds — 80 modules, JS 865.7 kB (238.0 kB gzip), CSS 15.4 kB |
+| Playwright (Edge, real GPU) | **73 passed, 1 opt-in capture spec skipped (≈ 11 min)** |
+
+New: `advanced.spec.ts` (11 browser tests), `novikovThorne.test.ts` (11), `imageOrders.test.ts` (3), plus extra cases in `shareState.test.ts`. Shader start-up is ≈ 18 s on the test GPU (a first version with the turbulence written twice took 30 s; see lesson 0b and 4h).
+
+### Results after the visible-rotation work (kept for history)
 
 | Suite | Result |
 |---|---|
@@ -71,9 +82,27 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `utils/format.test.ts` | 10 | Significant-figure and unit formatting thresholds (m / km / million km / AU), mass labels, log-slider mapping round-trip. |
 | `camera/viewRay.test.ts` | 5 | Pixel → ray: unit length, image centre looks at the hole, field of view at the top edge, right/up orientation, pan (lens shift) puts the hole where the shift says. The browser tests rely on this being the CPU twin of the shader. |
 | `physics/geodesics/geodesics.test.ts` | 22 | **Turning points** are roots of 2u³ − u² + 1/b² and merge at the photon sphere. **Deflection quadrature** vs the weak-field series (within the next term), the strong-field logarithm (b̄ = −0.4002), monotonicity, converged Simpson panels. **RK4**: first integral conserved to < 1e-8, 4th-order convergence (error ratio 12–20 when the step halves). **Tracer vs quadrature**: ≤ 1e-6 rad for b = 7…100 M, ≤ 3e-4 rad at the production exit radius, rays winding 1.4 turns to 1e-4, step-size independence. **Capture**: bisection on the tracer reproduces the closed-form shadow angle to 1e-5 rad at d = 4…600 M; radial rays; horizon guard. **Disk-plane crossings**: lie exactly in y = 0, step-size independent, secondary images exist for edge-on views, photon angular momentum has the sign of the disk rotation (left side approaches). |
+| `physics/disk/novikovThorne.test.ts` | 11 | Page–Thorne flux: closed form vs numerical quadrature of the general formula from E, L, Ω (independent route); F(6) = 0 and F ∝ (r−6)²; far-field r⁻³ law with C = 3.976; single maximum at 9.551 M; **energy conservation 4π∫rEF dr = 5.72 %**; relative temperature in [0, 1]; the table reproduces F to 0.3 % and T to 0.1 %; brightness-matching gain |
+| `physics/geodesics/imageOrders.test.ts` | 3 | Higher-order images: one band per order n = 1…5, nested toward b_c; band widths shrink by e^−π (1 % for n ≥ 4); band edges map into the annulus |
 | `physics/disk/thinDisk.test.ts` | 13 | Temperature profile peak at 49/36 r_in found by golden-section search (V-11), normalisation, r^(−3/4) tail; Ω = r^(−3/2); frequency shift g: limits, sign of the Doppler term, special-relativistic cross-check at r = 400 M. |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
+
+**`advanced.spec.ts` — Milestone 05 (11)**
+
+| Test | Asserts |
+|---|---|
+| profile peak | face-on, flat rays, low brightness (tone mapper stays linear): the brightest ring is at 9.55 ± 0.6 M for Novikov–Thorne and 8.17 ± 0.6 M for the Newtonian limit; the relativistic inner edge is < 70 % as bright (relative to its peak) |
+| equal brightness | total frame brightness of the two profiles within ±15 % |
+| image order vs CPU | at a 74° view, "Direct" and "Secondary" light exactly the pixels whose CPU ray (same `viewRay`, same tracer) crosses the annulus with that order: > 97 % overall **and recall and precision > 90 %** on the order's own pixels |
+| orders overlap sanely | All ≥ Direct > 2 × Secondary; Ring is small and ≥ 95 % of its pixels lie within 6 % of the shadow radius |
+| lensing off | only the direct image exists |
+| turbulence strength | 0 → ring CV < 2 %, 1 → > 8 %, 1.5 → > 1.15 × more |
+| **no winding into rings** | radial structure measure at t = 60, 400, 3000 s < 1.6 × its value at t = 3 s (the old single-realisation texture reaches 3× by t = 400 s) |
+| continuity | frame-to-frame change across the realisation swap stays within 2.2 × typical |
+| controls | Disk model radios and slider, Show images radios and explanatory text, share link and Reset |
+
+**Mutation checks (by hand):** (a) one never-reseeded layer instead of the cross-fade makes the winding test fail (0.715 vs 0.225); (b) an off-by-one image order makes the secondary test fail (recall 0/112). The first versions of both tests *passed* under these mutations and were rewritten (lessons 4h, 4i).
 
 **`rotation.spec.ts` — visible rotation (9)**
 
@@ -195,6 +224,9 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 4e. **Prove a direction test can fail.** The texture was turning against its own Doppler shift and no existing test noticed: nothing compared the *drift* of the pattern with the physics. The new tests measure the drift and were checked to fail with the sign reversed.
 4f. **Measure the bright side with lensing on.** In flat-ray mode the left/right asymmetry is too weak to threshold (6 vs > 60 in summed RGB), so the direction test measures the approaching side lensed and the spot motion flat.
 4g. **A new control can break the "no scroll bars" rule.** Two extra controls made Light & disk overflow (860 px in a 732 px panel); the audit caught it and the controls moved to the Scene tab, which had 180–270 px free.
+4h. **A metric must see the thing it guards against.** The first winding test measured variation *around* a ring, but shear only makes the pattern finer *radially*; it passed with the bug. Radial structure frequency is what changed (0.225 → 0.715).
+4i. **Overall agreement hides small features.** The lower arc is < 3 % of the frame, so "97 % of pixels agree" held even when every arc pixel was wrong. Recall and precision on the feature's own pixels are required.
+4j. **Compile time is a feature of the code.** Writing the two turbulence layers out twice pushed start-up from 18 s to 30 s; one call site inside a loop restored it. Re-measure start-up after every shader change (the e2e ready-timeout is now 75 s because a cold start can be slower).
 4. **Accessible names matter.** The mode switch is the radio *Physics* (its `title` is only a tooltip); the time multiplier is the radiogroup *Time multiplier* with radios *0.25× … 4×*.
 
 ## 7. Planned additions

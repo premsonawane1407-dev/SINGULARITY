@@ -28,6 +28,9 @@ function sharedFrom(p: SimulationParams): SharedParams {
     overlayCritical: p.overlayCritical,
     hotSpots: p.hotSpots,
     rotationSpeed: p.rotationSpeed,
+    diskProfile: p.diskProfile,
+    turbulence: p.turbulence,
+    imageOrder: p.imageOrder,
     colorScheme: p.colorScheme,
   };
 }
@@ -51,6 +54,9 @@ const sample = (): SharedState => ({
     overlayCritical: true,
     hotSpots: false,
     rotationSpeed: 2.5,
+    diskProfile: 'newtonian',
+    turbulence: 0.4,
+    imageOrder: 'secondary',
     colorScheme: 'blackbody',
   },
 });
@@ -82,8 +88,38 @@ describe('share links — round trip', () => {
       overlayCritical: true,
       hotSpots: false,
       rotationSpeed: 2.5,
+      diskProfile: 'newtonian',
+      turbulence: 0.4,
+      imageOrder: 'secondary',
       colorScheme: 'blackbody',
     });
+  });
+
+  it('every disk profile and image order survives a round trip; unknown codes are rejected, not guessed', () => {
+    for (const diskProfile of ['novikov-thorne', 'newtonian'] as const) {
+      const s = sample();
+      s.params.diskProfile = diskProfile;
+      expect(decodeShareState(encodeShareState(s)).params.diskProfile).toBe(diskProfile);
+    }
+    for (const imageOrder of ['all', 'direct', 'secondary', 'ring'] as const) {
+      const s = sample();
+      s.params.imageOrder = imageOrder;
+      expect(decodeShareState(encodeShareState(s)).params.imageOrder).toBe(imageOrder);
+    }
+    const bad = decodeShareState('#v=1&dm=quantum&io=9&tb=lots');
+    expect(bad.rejected.sort()).toEqual(['dm', 'io', 'tb']);
+    expect(bad.params.diskProfile).toBeUndefined();
+    expect(bad.params.imageOrder).toBeUndefined();
+    expect(decodeShareState('#v=1&tb=99').params.turbulence).toBe(1.5);
+    expect(decodeShareState('#v=1&dm=__proto__').rejected).toEqual(['dm']);
+  });
+
+  it('a link made before Milestone 05 (no dm / tb / io keys) leaves those settings alone', () => {
+    const d = decodeShareState('#v=1&d=20&hs=1&rs=1');
+    expect(d.params.diskProfile).toBeUndefined();
+    expect(d.params.turbulence).toBeUndefined();
+    expect(d.params.imageOrder).toBeUndefined();
+    expect(d.rejected).toEqual([]);
   });
 
   it('a link made before hot spots existed (no hs / rs keys) leaves them alone', () => {
@@ -126,7 +162,7 @@ describe('share links — round trip', () => {
   });
 
   it('is short enough for a chat message', () => {
-    expect(encodeShareState(sample()).length).toBeLessThan(160);
+    expect(encodeShareState(sample()).length).toBeLessThan(200); // was 160 before Milestone 05 added three more settings
   });
 
   it('builds an absolute link: base, one # and the version first', () => {

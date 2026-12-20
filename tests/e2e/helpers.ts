@@ -17,7 +17,7 @@ export function collectErrors(page: Page): Collected {
 /** Load the app (with the debug handle enabled) and wait until the first frame has been drawn. */
 export async function openObservatory(page: Page, query = ''): Promise<void> {
   await page.goto(`/?debug${query}`);
-  await expect(page.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  await expect(page.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 75_000 }); // the shader takes ≈ 18 s to compile on the test GPU, longer on a cold start
   await page.waitForFunction(() => window.__SINGULARITY__?.getStatus() === 'running');
 }
 
@@ -74,6 +74,9 @@ export interface TestParams {
   overlayCritical?: boolean;
   hotSpots?: boolean;
   rotationSpeed?: number;
+  turbulence?: number;
+  diskProfile?: 'novikov-thorne' | 'newtonian';
+  imageOrder?: 'all' | 'direct' | 'secondary' | 'ring';
 }
 
 /** Set simulation parameters directly through the store (faster and more precise than driving sliders). */
@@ -94,5 +97,8 @@ export async function setParams(page: Page, params: TestParams): Promise<void> {
     if (p.overlayCritical !== undefined) st.setOverlayCritical(p.overlayCritical);
     if (p.hotSpots !== undefined) st.setHotSpots(p.hotSpots);
     if (p.rotationSpeed !== undefined) st.setRotationSpeed(p.rotationSpeed);
+    if (p.turbulence !== undefined) st.setTurbulence(p.turbulence);
+    if (p.diskProfile !== undefined) st.setDiskProfile(p.diskProfile);
+    if (p.imageOrder !== undefined) st.setImageOrder(p.imageOrder);
   }, params);
 }

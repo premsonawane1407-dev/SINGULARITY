@@ -6,7 +6,11 @@ import {
   INITIAL_TELEMETRY,
   PARAM_LIMITS,
   createDefaultParams,
+  isDiskProfileId,
+  isImageOrderId,
   physicsModeFor,
+  type DiskProfileId,
+  type ImageOrderId,
   type PhysicsModeId,
   type QualityPreset,
   type SimulationParams,
@@ -32,6 +36,9 @@ export interface SimulationStoreState {
   setDoppler: (value: number) => void;
   setGlow: (value: number) => void;
   setDiskOuterRadius: (value: number) => void;
+  setDiskProfile: (profile: DiskProfileId) => void;
+  setTurbulence: (value: number) => void;
+  setImageOrder: (order: ImageOrderId) => void;
   setHotSpots: (on: boolean) => void;
   setRotationSpeed: (value: number) => void;
   setOverlayRings: (on: boolean) => void;
@@ -75,6 +82,9 @@ export const simulationStore = createStore<SimulationStoreState>()((set) => ({
   setDoppler: (v) => set((s) => ({ params: { ...s.params, doppler: clampValue(v, ...PARAM_LIMITS.doppler) } })),
   setGlow: (v) => set((s) => ({ params: { ...s.params, glow: clampValue(v, ...PARAM_LIMITS.glow) } })),
   setDiskOuterRadius: (v) => set((s) => ({ params: { ...s.params, diskOuterRadius: clampValue(v, ...PARAM_LIMITS.diskOuterRadius) } })),
+  setDiskProfile: (diskProfile) => set((s) => (isDiskProfileId(diskProfile) ? { params: { ...s.params, diskProfile } } : s)),
+  setTurbulence: (v) => set((s) => ({ params: { ...s.params, turbulence: clampValue(v, ...PARAM_LIMITS.turbulence) } })),
+  setImageOrder: (imageOrder) => set((s) => (isImageOrderId(imageOrder) ? { params: { ...s.params, imageOrder } } : s)),
   setHotSpots: (hotSpots) => set((s) => ({ params: { ...s.params, hotSpots } })),
   setRotationSpeed: (v) => set((s) => ({ params: { ...s.params, rotationSpeed: clampValue(v, ...PARAM_LIMITS.rotationSpeed) } })),
   setOverlayRings: (overlayRings) => set((s) => ({ params: { ...s.params, overlayRings } })),
@@ -91,6 +101,9 @@ export const simulationStore = createStore<SimulationStoreState>()((set) => ({
       p.glow = clampValue(p.glow, ...PARAM_LIMITS.glow);
       p.diskOuterRadius = clampValue(p.diskOuterRadius, ...PARAM_LIMITS.diskOuterRadius);
       p.rotationSpeed = clampValue(p.rotationSpeed, ...PARAM_LIMITS.rotationSpeed);
+      p.turbulence = clampValue(p.turbulence, ...PARAM_LIMITS.turbulence);
+      if (!isDiskProfileId(p.diskProfile)) p.diskProfile = s.params.diskProfile;
+      if (!isImageOrderId(p.imageOrder)) p.imageOrder = s.params.imageOrder;
       if (!isColorSchemeId(p.colorScheme)) p.colorScheme = s.params.colorScheme;
       return { params: p, physicsMode: physicsModeFor(p.lensing) };
     }),

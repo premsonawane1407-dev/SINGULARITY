@@ -4,7 +4,8 @@ import { uiStore } from '../../stores/uiStore';
 import { copyText } from '../../utils/clipboard';
 import { downloadBlob, timestampedName } from '../../utils/download';
 import { buildShareUrl, type SharedState } from '../../utils/shareState';
-import { PanelSection, Toggle } from '../controls/Controls';
+import { IMAGE_ORDERS, IMAGE_ORDER_ORDER } from '../../simulation/SimulationState';
+import { PanelSection, Segmented, Toggle } from '../controls/Controls';
 
 function currentShareState(camera: SharedState['camera']): SharedState {
   const p = simulationStore.getState().params;
@@ -26,6 +27,9 @@ function currentShareState(camera: SharedState['camera']): SharedState {
       overlayCritical: p.overlayCritical,
       hotSpots: p.hotSpots,
       rotationSpeed: p.rotationSpeed,
+      diskProfile: p.diskProfile,
+      turbulence: p.turbulence,
+      imageOrder: p.imageOrder,
       colorScheme: p.colorScheme,
     },
   };
@@ -38,6 +42,7 @@ export function ToolsTab() {
   const setOverlayRings = useSimulationStore((s) => s.setOverlayRings);
   const setOverlayCritical = useSimulationStore((s) => s.setOverlayCritical);
   const resetVisuals = useSimulationStore((s) => s.resetVisuals);
+  const setImageOrder = useSimulationStore((s) => s.setImageOrder);
   const notice = (text: string) => uiStore.getState().showNotice(text);
 
   const copyLink = async () => {
@@ -81,6 +86,18 @@ export function ToolsTab() {
           onChange={setOverlayCritical}
           hint="The exact analytic edge, b = 3√3 M. The integrated photon ring should lie on it."
         />
+      </PanelSection>
+
+      <PanelSection title="Show images">
+        <Segmented
+          label="Which images of the disk to draw"
+          value={params.imageOrder}
+          onChange={setImageOrder}
+          options={IMAGE_ORDER_ORDER.map((id) => ({ value: id, label: IMAGE_ORDERS[id].label, title: IMAGE_ORDERS[id].about }))}
+        />
+        <p className="colour-about" data-testid="image-about">
+          {params.lensing ? IMAGE_ORDERS[params.imageOrder].about : 'With lensing off there is only the direct image: rays are straight and cross the disk once.'}
+        </p>
       </PanelSection>
 
       <PanelSection title="Share and save">

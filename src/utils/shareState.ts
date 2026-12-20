@@ -1,7 +1,16 @@
 import { DEFAULT_LIMITS } from '../camera/CameraPresets';
 import { clamp, degToRad, radToDeg, wrapAngle, type OrbitState } from '../camera/orbitMath';
 import { isColorSchemeId } from '../rendering/colorSchemes';
-import { PARAM_LIMITS, QUALITY_ORDER, type QualityPreset, type SimulationParams } from '../simulation/SimulationState';
+import {
+  DISK_PROFILES,
+  DISK_PROFILE_ORDER,
+  IMAGE_ORDERS,
+  IMAGE_ORDER_ORDER,
+  PARAM_LIMITS,
+  QUALITY_ORDER,
+  type QualityPreset,
+  type SimulationParams,
+} from '../simulation/SimulationState';
 
 /**
  * Shareable links: the camera and the visual parameters are written into the URL hash, e.g.
@@ -36,6 +45,9 @@ export type SharedParams = Pick<
   | 'overlayCritical'
   | 'hotSpots'
   | 'rotationSpeed'
+  | 'diskProfile'
+  | 'turbulence'
+  | 'imageOrder'
   | 'colorScheme'
 >;
 
@@ -81,6 +93,9 @@ export function encodeShareState(state: SharedState): string {
     ['cc', flag(p.overlayCritical)],
     ['hs', flag(p.hotSpots)],
     ['rs', num(p.rotationSpeed, 4)],
+    ['dm', DISK_PROFILES[p.diskProfile].code],
+    ['tb', num(p.turbulence, 3)],
+    ['io', IMAGE_ORDERS[p.imageOrder].code],
     ['cs', p.colorScheme],
   ];
   return pairs.map(([k, v]) => `${k}=${v}`).join('&');
@@ -162,6 +177,17 @@ export function decodeShareState(input: string): DecodedShare {
   boolean('cc', (b) => (out.params.overlayCritical = b));
   boolean('hs', (b) => (out.params.hotSpots = b));
   number('rs', (n) => (out.params.rotationSpeed = clamp(n, ...PARAM_LIMITS.rotationSpeed)));
+  number('tb', (n) => (out.params.turbulence = clamp(n, ...PARAM_LIMITS.turbulence)));
+  if (map.has('dm')) {
+    const id = DISK_PROFILE_ORDER.find((k) => DISK_PROFILES[k].code === map.get('dm'));
+    if (id) out.params.diskProfile = id;
+    else reject('dm');
+  }
+  if (map.has('io')) {
+    const id = IMAGE_ORDER_ORDER.find((k) => IMAGE_ORDERS[k].code === map.get('io'));
+    if (id) out.params.imageOrder = id;
+    else reject('io');
+  }
   if (map.has('cs')) {
     const cs = map.get('cs');
     if (isColorSchemeId(cs)) out.params.colorScheme = cs;

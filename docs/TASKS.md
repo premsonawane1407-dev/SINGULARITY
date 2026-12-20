@@ -10,7 +10,7 @@
 | 02 | Initial black hole (disk, glow) | **Completed — awaiting your review** | Built on your request for the ring and glow; skipped the "approximation" step and used real geodesics (P-09). Items in §2b |
 | 03 | Schwarzschild physics (null geodesics, lensing, validation V-05…V-09) | **Completed — awaiting your review** | Approach C is in use; physics mode is `partly validated` (the disk look is a model). Items in §2b |
 | 04 | Interactive observatory (orbit/zoom/pan, presets, parameter controls, time controls — **master roadmap wording**) | **Completed — awaiting your review** | Most of it already existed from 01–03; what was missing is added (overlays, disk size, shareable links, image export, reset, hotkeys). Items in §2c. _Earlier wording "annotations, overlays, shareable state" was my own label; annotations belong to Milestone 08 (see P-13)._ |
-| 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | Not started | |
+| 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | **Completed — awaiting your review** | Relativistic disk profile, inspectable higher-order images with a numerical check, turbulence that no longer winds into rings. Redshift/Doppler were already exact (M03–M04). Items in §2e; what was *not* done is listed there |
 | 06 | Kerr | Not started | Only after a validated Schwarzschild |
 | 07 | Experiments (test particles, tidal forces, orbits) | Not started | |
 | 08 | Cinematic mode | Not started | |
@@ -98,6 +98,22 @@ The rings are circles, so they look the same however fast they turn; the disk te
 
 Not in this milestone (and why): annotations/labels (M08 cinematic/educational layer), measurement tool (needs a picking model; M07), new camera types (no request).
 
+## 2e. Milestone 05 — items
+
+Scope note (P-19): the roadmap line is "disk physics, redshift/Doppler, higher-order rings, filtering". The exact frequency shift, the redshift colour map and the higher-order images themselves (every plane crossing is shaded) already existed. What was missing, and is now added:
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 5.01 | **Relativistic disk profile** (Novikov–Thorne / Page–Thorne flux for a Schwarzschild hole, zero torque at the ISCO): closed form, tabulated in float64 on the CPU (128 entries of ln q), interpolated in the shader. Default; the old Newtonian-limit profile stays selectable (Colour tab → Disk model) | **Verified** | `novikovThorne.test.ts` (11): closed form = independent numerical quadrature of the general formula (< 2·10⁻⁶); **luminosity at infinity = 5.72 % binding energy (1 : 10⁴)**; peak at 9.551 M; F ∝ (r−6)²; table within 0.3 % ; browser: peak ring at 9.55 ± 0.6 M (Newtonian 8.17 ± 0.6), dimmer inner edge |
+| 5.02 | **Equal-brightness gain** so switching profile changes the shape, not the exposure (relativistic gain 0.736, from ∫ T⁴ r dr over 6…30 M) | **Verified** | unit test; browser: total brightness within ±15 % |
+| 5.03 | **Image orders**: Tools → Show images = All / Direct (n = 0) / Secondary (n = 1) / Ring (n ≥ 2). Hidden crossings are skipped, not blocked | **Verified** | browser: GPU pixels vs CPU crossing index, recall and precision > 90 % for Direct and Secondary; Ring hugs the critical curve; only Direct exists with lensing off |
+| 5.04 | **Numerical validation of the higher-order images**: band widths of successive orders shrink by e^−π = 0.0432 (measured 0.04315, 0.04324, 0.04305 for n = 3→6) | **Verified** | `imageOrders.test.ts` (V-17) |
+| 5.05 | **Turbulence that does not wind into rings**: two cross-faded realisations half a life (120 spin-seconds ≈ 26 s) apart, so shear never winds a pattern for long; plus a **Plasma turbulence** strength slider 0–1.5 (0 = smooth physical profile) | **Verified** | browser: strength 0 → CV < 2 %, default > 8 %; radial structure at t = 3000 s equals t = 3 s (fails, 3× finer, with the old behaviour); frame-to-frame continuity across the swap |
+| 5.06 | Disk profile, turbulence and image order are part of share links (`dm`, `tb`, `io`; older links open) and of Reset | **Verified** | `shareState.test.ts`, browser |
+| 5.07 | Physics-mode text states the relativistic profile and the procedural nature of turbulence and spots | **Verified** | browser (existing Physics tests) |
+
+**Not done (stated honestly):** *Filtering* beyond the existing 5× supersampling of rays near the photon sphere — there is no temporal anti-aliasing, and images of order n ≥ 4 are far below one pixel and only show as a faint ring. A physical turbulence model (MHD) is out of scope; the texture is procedural. The relativistic profile ignores returning radiation and the disk's own light bending. Doppler default (C-08) is still your decision.
+
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
 | Ref | Item |
@@ -114,7 +130,7 @@ Not in this milestone (and why): annotations/labels (M08 cinematic/educational l
 ## 4. Known limitations (honest list)
 
 1. Lensing is real but **stars are lensed in position only** — no magnification or stretching of their images (they are point sources).
-2. The disk is a **model**: Newtonian-limit temperature profile (no Novikov–Thorne correction), exact frequency shift g, but colours and streaks are artistic; brightness ∝ (g·T)⁴ is not a calibrated spectrum; no thickness, corona, self-irradiation or light-travel delay. Default Doppler beaming is damped (C-08).
+2. The disk is a **model**: relativistic (Novikov–Thorne) thin-disk temperature profile for Schwarzschild, exact frequency shift g, but colours and streaks are artistic; brightness ∝ (g·T)⁴ is not a calibrated spectrum; no thickness, corona, self-irradiation or light-travel delay. Default Doppler beaming is damped (C-08).
 3. Spin is fixed at 0 (Schwarzschild only).
 3a. Rays that exhaust the step budget are drawn black: they belong to ever-thinner higher-order ring images (sub-pixel at the default views; budget 160–448 by quality). Rays within ≈ 1.5 % of the critical curve can flip between captured and escaped under float32 rounding — the test excludes them.
 3b. Observer must stay outside r = 3 M (camera clamp); the GPU solver is float32 and has only been tested on one GPU/driver.
@@ -124,5 +140,6 @@ Not in this milestone (and why): annotations/labels (M08 cinematic/educational l
 7. Tested on Chromium (Edge) only.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera and visual settings only — not time, pause, or the physics of future milestones (Kerr spin will need a new field and a version bump).
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
+12. **Start-up time:** the ray-tracing shader takes ≈ 18 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
 11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.
 10. Colour schemes recolour the disk only; the sky, the glow and the amber overlays keep their colours. The Blackbody colour uses a visualisation temperature scale (6 000 K nominal peak), not a model of a real disk spectrum; no spectral lines, band-limited detector response or colour-blind simulation.

@@ -6,13 +6,16 @@ import { ISCO_RADIUS } from '../physics/calculations/ISCO';
 import { RAY_SETTINGS } from '../physics/geodesics/schwarzschildRay';
 import { DISK_PROFILE_PEAK } from '../physics/disk/thinDisk';
 import { HOT_SPOTS, HOT_SPOT_TEMPERATURE_BOOST } from '../physics/disk/hotSpots';
+import { buildFluxTable, FLUX_TABLE_R_MAX, RELATIVISTIC_BRIGHTNESS_GAIN } from '../physics/disk/novikovThorne';
 import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 import { simulationStore } from '../stores/simulationStore';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
 import type { DebugMode, FrameInputs } from './BlackHoleScene';
 import {
   AUTO_ORBIT_RAD_PER_SIM_SECOND,
+  DISK_PROFILES,
   DISK_VISUAL_SPIN,
+  IMAGE_ORDERS,
   FOV_Y_DEGREES,
   QUALITY_BUDGETS,
   type Telemetry,
@@ -35,6 +38,8 @@ const SHADER_CONSTANTS: ShaderConstants = {
   diskPeak: DISK_PROFILE_PEAK,
   maxSteps: SHADER_MAX_STEPS,
   hotSpots: HOT_SPOTS.map((s) => [s.radius, s.azimuth0, s.arcSigma, s.radialSigma] as const),
+  fluxTable: buildFluxTable(),
+  fluxTableRMax: FLUX_TABLE_R_MAX,
 };
 
 /**
@@ -321,6 +326,10 @@ export class SimulationController {
         spin: DISK_VISUAL_SPIN * params.rotationSpeed,
         hotSpots: params.hotSpots,
         hotSpotBoost: HOT_SPOT_TEMPERATURE_BOOST,
+        profileMode: DISK_PROFILES[params.diskProfile].mode,
+        profileGain: params.diskProfile === 'novikov-thorne' ? RELATIVISTIC_BRIGHTNESS_GAIN : 1,
+        turbulence: params.turbulence,
+        imageMode: IMAGE_ORDERS[params.imageOrder].mode,
         colorScheme: params.colorScheme,
       },
       overlays: { rings: params.overlayRings, critical: params.overlayCritical },

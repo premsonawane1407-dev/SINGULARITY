@@ -105,3 +105,23 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 **Publishing.** Repository created and pushed (`main`) to your GitHub repo in two commits (milestones 01–04 with colour schemes, then this change). Local identity is your GitHub handle with its no-reply address; no tool names appear in commits or published files (six lines in the docs that named the development tool were reworded; your original brief files are untouched on disk but not published). `ref/`, the brief files and a local tooling folder are excluded (P-18).
 
 **Next.** Milestone 05 (advanced rendering) is waiting for your go-ahead.
+
+## 2026-12-20 — Milestone 05 (advanced rendering)
+
+**Scope (P-19).** The roadmap line is "disk physics, redshift/Doppler, higher-order rings, filtering". Reading the code showed that the frequency shift, the redshift map and the higher-order images already existed (every plane crossing is shaded), so the milestone is what was *missing*: a relativistic disk profile, a way to inspect and check the image orders, and better turbulence. Kerr has not been started.
+
+**Relativistic disk (P-20).** The Page–Thorne flux for a Schwarzschild hole has a closed form once E − ΩL = √(1−3/r) and L′ = (r−6)/(2(r−3)^{3/2}) are written out. It is validated two ways that share no code: against a numerical integral of the general formula built from E, L and Ω, and against **energy conservation** — the luminosity at infinity comes out as the 5.72 % binding energy to one part in 10⁴. The flux peaks at 9.551 M (the old profile: 8.17 M) and vanishes like (r−6)² at the ISCO. The shader reads a 128-entry table built in float64; tabulating ln q = ln[F/(F_max(r−6)²)] instead of F was needed to get 0.3 % accuracy. Two of my first tests were wrong, not the physics: I had assumed the relativistic flux tends to the Newtonian *inner-edge* law far away (it tends to the same r⁻³ with a larger deficit coefficient, 3.976 instead of √6).
+
+**Look.** The relativistic disk is broader, so it came out brighter and washed to white (the hot spots vanished into it). Both profiles are now scaled to the same disk-integrated brightness (gain 0.736). The default look therefore changes in shape only: a dimmer inner edge and a brighter ring further out. The old profile is one click away.
+
+**Image orders (P-21).** "Show images" draws All / Direct / Secondary / Ring. Checked against the CPU tracer's crossing index, and the tracer itself checked against theory: band widths of successive images shrink by e^−π (0.04315, 0.04324, 0.04305). The scan that found this also showed that my first "n = 0" band was truncated by the scan range, so the ratio test starts at n = 2.
+
+**Turbulence.** Suspicion confirmed by measurement: with shear alone the pattern's radial structure becomes 3× finer within 400 s, which is the "disk turns into rings" look. Fix: two realisations half a life apart, cross-faded with weights that sum to one (variance-preserving), plus a strength slider. The first version duplicated the noise code and start-up rose from 18 s to 30 s; putting the layers in one loop with a single call site brought it back to 18 s.
+
+**Test-quality findings.** My first versions of the winding test and the image-order test both passed with the bug deliberately re-introduced. They measured the wrong thing (variation around a ring; overall pixel agreement dominated by empty sky). Rewritten and re-checked.
+
+**Verified.** `tsc` clean · Vitest 162 / 162 passed (12 files) · build 80 modules, JS 865.7 kB (238.0 kB gzip), CSS 15.4 kB · Playwright 73 passed, 1 opt-in capture spec skipped (≈ 11 min).
+
+**Not done.** Temporal anti-aliasing (only the existing 5× ray supersampling near the photon sphere), a magnetohydrodynamic turbulence model, start-up time (≈ 18 s here; Milestone 09), the Doppler default (C-08, still yours to decide).
+
+**Next.** Milestone 06 (Kerr) waits for your go-ahead; the Schwarzschild results are now validated against independent checks.

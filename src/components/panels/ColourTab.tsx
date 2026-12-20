@@ -5,8 +5,9 @@ import {
   legendGradient,
   type ColorSchemeId,
 } from '../../rendering/colorSchemes';
+import { DISK_PROFILES, DISK_PROFILE_ORDER, PARAM_LIMITS } from '../../simulation/SimulationState';
 import { useSimulationStore } from '../../stores/simulationStore';
-import { PanelSection } from '../controls/Controls';
+import { PanelSection, Segmented, Slider } from '../controls/Controls';
 
 /** "10 000 K" — thin groups, no locale surprises. */
 export function formatKelvin(kelvin: number): string {
@@ -19,6 +20,10 @@ export function ColourTab() {
   const diskOn = useSimulationStore((s) => s.params.disk);
   const temperature = useSimulationStore((s) => s.params.diskTemperature);
   const setScheme = useSimulationStore((s) => s.setColorScheme);
+  const profile = useSimulationStore((s) => s.params.diskProfile);
+  const turbulence = useSimulationStore((s) => s.params.turbulence);
+  const setProfile = useSimulationStore((s) => s.setDiskProfile);
+  const setTurbulence = useSimulationStore((s) => s.setTurbulence);
   const list = colorSchemeList();
   const current = COLOR_SCHEMES[scheme];
 
@@ -30,6 +35,7 @@ export function ColourTab() {
   };
 
   return (
+    <>
     <PanelSection title="Disk colour" aside={<span className="kind-tag" data-testid="scheme-kind">{current.kind}</span>}>
       <div className="chips" role="radiogroup" aria-label="Disk colour scheme">
         {list.map((s, i) => (
@@ -79,5 +85,25 @@ export function ColourTab() {
       ) : null}
       {!diskOn ? <p className="colour-about warn">The accretion disk is switched off, so there is nothing to colour.</p> : null}
     </PanelSection>
+
+    <PanelSection title="Disk model">
+      <Segmented
+        label="Disk brightness profile"
+        value={profile}
+        onChange={setProfile}
+        options={DISK_PROFILE_ORDER.map((id) => ({ value: id, label: DISK_PROFILES[id].label, title: DISK_PROFILES[id].about }))}
+      />
+      <p className="colour-about" data-testid="profile-about">{DISK_PROFILES[profile].about}</p>
+      <Slider
+        id="ctl-turbulence"
+        label="Plasma turbulence"
+        position={turbulence / PARAM_LIMITS.turbulence[1]}
+        onPosition={(p) => setTurbulence(p * PARAM_LIMITS.turbulence[1])}
+        valueText={turbulence < 0.005 ? 'off (smooth)' : `${turbulence.toFixed(2)}×`}
+        hint="Streaks of hotter and cooler gas, a procedural texture — not a magnetohydrodynamic simulation."
+        disabled={!diskOn}
+      />
+    </PanelSection>
+    </>
   );
 }

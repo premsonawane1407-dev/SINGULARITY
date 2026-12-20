@@ -2,6 +2,67 @@ import type { OrbitState } from '../camera/orbitMath';
 import { DEFAULT_ORBIT } from '../camera/CameraPresets';
 import { DEFAULT_COLOR_SCHEME, type ColorSchemeId } from '../rendering/colorSchemes';
 
+// ── Disk model and image order (Milestone 05) ─────────────────────────────────────────────────
+
+export type DiskProfileId = 'novikov-thorne' | 'newtonian';
+
+export interface DiskProfileInfo {
+  label: string;
+  /** Shader mode: 0 = flux table (Novikov–Thorne), 1 = Newtonian-limit formula. */
+  mode: number;
+  /** Short code used in share links. */
+  code: string;
+  about: string;
+}
+
+export const DISK_PROFILES: Readonly<Record<DiskProfileId, DiskProfileInfo>> = {
+  'novikov-thorne': {
+    label: 'Relativistic',
+    mode: 0,
+    code: 'nt',
+    about: 'Novikov–Thorne / Page–Thorne flux for a Schwarzschild hole: zero torque at the ISCO, so the edge is dim and the brightest ring lies near 9.5 M.',
+  },
+  newtonian: {
+    label: 'Newtonian limit',
+    mode: 1,
+    code: 'nw',
+    about: 'The simpler Shakura–Sunyaev form used until Milestone 04: T⁴ ∝ r⁻³(1 − √(6/r)). Brightest at 8.2 M and sharper at the inner edge.',
+  },
+};
+export const DISK_PROFILE_ORDER: readonly DiskProfileId[] = ['novikov-thorne', 'newtonian'];
+export const DEFAULT_DISK_PROFILE: DiskProfileId = 'novikov-thorne';
+
+export function isDiskProfileId(value: unknown): value is DiskProfileId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DISK_PROFILES, value);
+}
+
+/**
+ * Which images of the disk to draw. Light that crosses the disk plane more than once forms the higher-order
+ * images: n = 0 is the direct image, n = 1 the secondary one (the lower arc), n ≥ 2 the photon-ring images.
+ * Hidden crossings are skipped, not blocked, so the images behind them show.
+ */
+export type ImageOrderId = 'all' | 'direct' | 'secondary' | 'ring';
+
+export interface ImageOrderInfo {
+  label: string;
+  /** Shader selector. */
+  mode: number;
+  code: string;
+  about: string;
+}
+
+export const IMAGE_ORDERS: Readonly<Record<ImageOrderId, ImageOrderInfo>> = {
+  all: { label: 'All', mode: 0, code: 'a', about: 'Everything the rays meet: the direct image, the lower arc and the photon ring.' },
+  direct: { label: 'Direct', mode: 1, code: 'd', about: 'n = 0: light that crosses the disk plane once on its way to you (the disk as it would look without strong lensing, only more bent).' },
+  secondary: { label: 'Secondary', mode: 2, code: 's', about: 'n = 1: light that crossed the plane once, went around the hole, and met the disk on its second crossing — the lower arc and the far side seen from underneath.' },
+  ring: { label: 'Ring', mode: 3, code: 'r', about: 'n ≥ 2: light that circled the photon sphere at least once more. Each image is about e^π ≈ 23 times thinner than the one before; together they make the photon ring.' },
+};
+export const IMAGE_ORDER_ORDER: readonly ImageOrderId[] = ['all', 'direct', 'secondary', 'ring'];
+
+export function isImageOrderId(value: unknown): value is ImageOrderId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(IMAGE_ORDERS, value);
+}
+
 // ── Quality ─────────────────────────────────────────────────────────────────────────────────────
 
 export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra';
@@ -78,6 +139,12 @@ export interface SimulationParams {
   overlayRings: boolean;
   /** Overlay: the analytic critical curve (shadow edge, b = 3√3 M). */
   overlayCritical: boolean;
+  /** Radial brightness/temperature profile of the disk. */
+  diskProfile: DiskProfileId;
+  /** Strength of the procedural plasma turbulence: 0 = smooth profile, 1 = default, up to 1.5. */
+  turbulence: number;
+  /** Which images of the disk are drawn (all, or one order of the higher-order images). */
+  imageOrder: ImageOrderId;
   /** Orbiting hot spots: a few warm patches that make the rotation visible (a visual model, see physics/disk/hotSpots). */
   hotSpots: boolean;
   /** Visual rotation speed, × the default (0 = frozen). Not physical time: see DISK_VISUAL_SPIN. */
@@ -112,6 +179,7 @@ export const PARAM_LIMITS = {
   glow: [0, 2],
   diskOuterRadius: [10, 40],
   rotationSpeed: [0, 4],
+  turbulence: [0, 1.5],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const TIME_SCALES: readonly number[] = [0.25, 0.5, 1, 2, 4];
@@ -148,6 +216,9 @@ export function createDefaultParams(): SimulationParams {
     overlayCritical: false,
     hotSpots: true,
     rotationSpeed: 1,
+    diskProfile: DEFAULT_DISK_PROFILE,
+    turbulence: 1,
+    imageOrder: 'all',
     colorScheme: DEFAULT_COLOR_SCHEME,
     autoOrbit: !reducedMotion,
     paused: false,
@@ -252,11 +323,11 @@ export const PHYSICS_MODES: Record<PhysicsModeId, PhysicsModeInfo> = {
       'Capture, the shadow edge and the critical impact parameter 3√3 M',
       'Lensed sky: stars and the galactic band at their deflected positions',
       'Higher-order disk images (the arc under the shadow, the photon ring) up to the step budget',
-      'Thin-disk temperature profile and the exact frequency shift g of circular orbits',
+      'Relativistic (Novikov–Thorne) thin-disk profile and the exact frequency shift g of circular orbits',
       'Blackbody colour: Planck spectrum → CIE 1931 → sRGB at the observed temperature T ∝ g·T_local (checked against the Planckian locus)',
     ],
     notComputed: [
-      'Disk colours and streaks are artistic in the default Emerald scheme. Blackbody is the colour of a Planck spectrum at the observed temperature (visualisation temperature scale); Thermal and Radio are false-colour maps; Redshift maps g. Brightness follows (g·T)⁴ but is not a calibrated spectrum',
+      'Disk colours and streaks are artistic in the default Emerald scheme. Blackbody is the colour of a Planck spectrum at the observed temperature (visualisation temperature scale); Thermal and Radio are false-colour maps; Redshift maps g. Brightness follows (g·T)⁴ but is not a calibrated spectrum. Turbulence and hot spots are procedural',
       'Doppler beaming is damped by default (exponent 0.3); set 1 for the physical value',
       'Glow is a camera effect, not radiative transfer',
       'Stars are lensed in position only (no magnification or stretching)',

@@ -61,7 +61,7 @@ src/
   physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO (+ tests)
   physics/geodesics/        schwarzschildRay (float64 reference tracer + RAY_SETTINGS shared with the shader),
                             deflection (independent quadrature, weak/strong-field laws) (+ tests)
-  physics/disk/             thinDisk (T(r) profile, Ω, orbital period, rotation sense, frequency shift g), hotSpots (orbiting patches, CPU twin of the shader), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
+  physics/disk/             thinDisk (T(r) profile, Ω, orbital period, rotation sense, frequency shift g), hotSpots (orbiting patches, CPU twin of the shader), novikovThorne (relativistic flux, table for the shader), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
 tests/e2e/                  Playwright (installed Edge): foundation, blackhole, observatory, colour, interface, capture (opt-in)

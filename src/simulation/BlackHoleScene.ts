@@ -18,6 +18,14 @@ export interface DiskFrame {
   doppler: number;
   /** Visual rotation speed multiplier (not physical time). */
   spin: number;
+  /** Shader mode of the radial profile: 0 = relativistic flux table, 1 = Newtonian-limit formula. */
+  profileMode: number;
+  /** Brightness gain that keeps the two profiles at equal integrated brightness. */
+  profileGain: number;
+  /** Strength of the plasma turbulence (1 = default). */
+  turbulence: number;
+  /** Which image order to draw: 0 all, 1 direct (n = 0), 2 secondary (n = 1), 3 ring (n ≥ 2). */
+  imageMode: number;
   /** Draw the orbiting hot spots. */
   hotSpots: boolean;
   /** Fractional temperature increase at a spot's centre. */
@@ -93,6 +101,10 @@ export class BlackHoleScene {
     u.uDiskBright.value = frame.disk.brightness;
     u.uDoppler.value = frame.disk.doppler;
     u.uDiskSpin.value = frame.disk.spin;
+    u.uProfile.value = frame.disk.profileMode;
+    u.uProfileGain.value = frame.disk.profileGain;
+    u.uTurbulence.value = frame.disk.turbulence;
+    u.uImageSel.value = frame.disk.imageMode;
     u.uSpotsOn.value = frame.disk.hotSpots ? 1 : 0;
     u.uSpotBoost.value = frame.disk.hotSpotBoost;
     u.uTime.value = frame.time;

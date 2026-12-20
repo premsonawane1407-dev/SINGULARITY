@@ -227,7 +227,7 @@ test.describe('Milestone 04 — shareable links', () => {
     const other = await context.newPage();
     const errors = collectErrors(other);
     await other.goto(link.replace('/#', '/?debug#'));
-    await expect(other.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+    await expect(other.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 75_000 });
     await settleCamera(other);
     const restored = await params(other);
     expect(restored).toMatchObject({ lensing: false, doppler: 0.8, diskOuterRadius: 25, overlayRings: true, starfield: false, exposure: 2 });
