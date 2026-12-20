@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene, type Vector4 } from 'three';
 import { orbitBasis, orbitPosition, type OrbitState } from '../camera/orbitMath';
 import { COLOR_SCHEMES, type ColorSchemeId } from '../rendering/colorSchemes';
 import { BlackHoleMaterial, type ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 
 /** Debug read-back modes of the shader (0 = normal picture). */
-export type DebugMode = 0 | 1 | 2 | 3;
+export type DebugMode = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface DiskFrame {
   enabled: boolean;
@@ -30,6 +30,8 @@ export interface DiskFrame {
   hotSpots: boolean;
   /** Fractional temperature increase at a spot's centre. */
   hotSpotBoost: number;
+  /** The spots as [radius, azimuth at t = 0, arc σ, radial σ] (M, radians); they depend on the ISCO. */
+  hotSpotList: ReadonlyArray<readonly [number, number, number, number]>;
   colorScheme: ColorSchemeId;
 }
 
@@ -38,10 +40,16 @@ export interface FrameInputs {
   camera: Readonly<OrbitState>;
   /** Vertical field of view, radians. */
   fovY: number;
-  /** Analytic shadow angular radius for the current camera distance, radians. */
+  /** Flat mode: angular radius of the black disc; lensed mode: mean shadow radius for the camera distance, radians. */
   shadowAngle: number;
+  /** Black-hole spin a/M. */
+  spin: number;
+  /** Angular radius of the shadow edge at uniformly spaced picture-plane angles ψ = −π … π (Bardeen), radians. */
+  shadowTable: ArrayLike<number>;
+  /** ln q table of the disk flux for the current spin (physics/disk/kerrDisk.ts). */
+  fluxTable: ArrayLike<number>;
   starfield: boolean;
-  /** true = integrate Schwarzschild geodesics; false = straight rays through flat space. */
+  /** true = integrate Kerr geodesics (Schwarzschild at spin 0); false = straight rays through flat space. */
   lensing: boolean;
   /** Integration step budget per ray. */
   maxSteps: number;
@@ -54,6 +62,13 @@ export interface FrameInputs {
   /** Diagnostics only: replace the sky by a flat grey so tests can measure the shadow edge. */
   debugFlatSky?: boolean;
   debugMode?: DebugMode;
+}
+
+/** Copy a flat list of numbers into an array of vec4 uniforms. */
+function pack(target: Vector4[], values: ArrayLike<number>): void {
+  for (let i = 0; i < target.length; i++) {
+    target[i]!.set(values[4 * i] ?? 0, values[4 * i + 1] ?? 0, values[4 * i + 2] ?? 0, values[4 * i + 3] ?? 0);
+  }
 }
 
 /**
@@ -91,6 +106,9 @@ export class BlackHoleScene {
     u.uTanHalfFov.value = Math.tan(frame.fovY / 2);
     u.uShift.value.set(frame.camera.shiftX, frame.camera.shiftY);
     u.uShadowAngle.value = frame.shadowAngle;
+    u.uSpin.value = frame.spin;
+    pack(u.uShadowTab.value, frame.shadowTable);
+    pack(u.uFluxTab.value, frame.fluxTable);
     u.uStarfield.value = frame.starfield ? 1 : 0;
     u.uDebugMode.value = frame.debugMode ?? (frame.debugFlatSky ? 1 : 0);
     u.uLensing.value = frame.lensing ? 1 : 0;
@@ -107,6 +125,7 @@ export class BlackHoleScene {
     u.uImageSel.value = frame.disk.imageMode;
     u.uSpotsOn.value = frame.disk.hotSpots ? 1 : 0;
     u.uSpotBoost.value = frame.disk.hotSpotBoost;
+    frame.disk.hotSpotList.forEach((s, i) => u.uSpots.value[i]?.set(s[0], s[1], s[2], s[3]));
     u.uTime.value = frame.time;
     u.uOverlayRings.value = frame.overlays.rings ? 1 : 0;
     u.uOverlayCritical.value = frame.overlays.critical ? 1 : 0;

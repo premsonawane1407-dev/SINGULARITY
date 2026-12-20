@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { orbitBasis, orbitPosition } from '../../src/camera/orbitMath';
 import { AZIMUTH_SENSE, orbitalAngularVelocity } from '../../src/physics/disk/thinDisk';
-import { HOT_SPOTS } from '../../src/physics/disk/hotSpots';
+import { hotSpotsFor } from '../../src/physics/disk/hotSpots';
+import { iscoRadius } from '../../src/physics/calculations/Kerr';
 import { DISK_VISUAL_SPIN } from '../../src/simulation/SimulationState';
 import { collectErrors, openObservatory, sampleRegion, setParams, settleCamera, stopAutoOrbit, telemetry } from './helpers';
 
@@ -206,17 +207,20 @@ test.describe('orbiting hot spots', () => {
     expect(Math.abs(best - expectedSamples)).toBeLessThanOrEqual(6);
   });
 
-  test('every spot lies on a circle that the model says it does (CPU twin vs picture): inner spot position matches', async ({ page }) => {
+  // The orbital angular velocity of the gas is 1/(r^(3/2) + a): the spot must sit where the model puts it for any spin.
+  for (const holeSpin of [0, 0.9, -0.9]) {
+  test(`every spot lies on a circle that the model says it does (CPU twin vs picture): inner spot position matches (spin ${holeSpin})`, async ({ page }) => {
     // Face-on, lensing off: find the brightest point of the spot signal near the innermost spot's predicted position.
     const view = { distance: 80, polar: 0.01, azimuth: 0 };
-    await prepare(page, view, { lensing: false, doppler: 0, diskOuterRadius: 30 });
-    const t = 2.5;
+    await prepare(page, view, { lensing: false, doppler: 0, diskOuterRadius: 30, spin: holeSpin });
+    const t = 200; // long enough that ignoring the hole's spin in Ω = 1/(r^(3/2) + a) would put the spot a clear distance away
     await setParams(page, { hotSpots: true });
     const on = await frameAt(page, t);
     await setParams(page, { hotSpots: false });
     const off = await frameAt(page, t);
-    const spot = HOT_SPOTS[0]!;
-    const az = spot.azimuth0 + AZIMUTH_SENSE * orbitalAngularVelocity(spot.radius) * DISK_VISUAL_SPIN * t;
+    // the innermost spot that lies outside the black disc of the flat comparison picture (r > 6.5 M)
+    const spot = hotSpotsFor(iscoRadius(holeSpin)).find((q) => q.radius > 6.5)!;
+    const az = spot.azimuth0 + AZIMUTH_SENSE * orbitalAngularVelocity(spot.radius, holeSpin) * DISK_VISUAL_SPIN * t;
     const basis = orbitBasis({ ...view, shiftX: 0, shiftY: 0 });
     const cam = orbitPosition({ ...view, shiftX: 0, shiftY: 0 });
     const tanHalf = Math.tan((45 / 2) * (Math.PI / 180));
@@ -243,6 +247,7 @@ test.describe('orbiting hot spots', () => {
     expect(sw, 'the spot added light near the predicted place').toBeGreaterThan(2000);
     expect(Math.hypot(sx / sw - predicted.x, sy / sw - predicted.y)).toBeLessThan(14);
   });
+  }
 });
 
 test.describe('rotation controls', () => {

@@ -297,6 +297,7 @@ test.describe('plasma turbulence', () => {
   });
 
   test('is continuous in time (no popping when one realisation is replaced by the next)', async ({ page }) => {
+    test.setTimeout(240_000); // nine full-frame read-backs at 1440 × 900: ≈ 90 s on the test machine, more when it is busy (the same test also exceeds 90 s at the previous commit)
     await prepare(page, FACE_ON, { ...PLAIN, diskProfile: 'novikov-thorne', turbulence: 1 });
     const { width, height } = await telemetry(page);
     const project = projector(FACE_ON, width, height);

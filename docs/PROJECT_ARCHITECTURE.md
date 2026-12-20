@@ -53,22 +53,25 @@ src/
                             overlays/ (PhysicsPanel, SettingsPopover, StatusOverlay)  ObservatoryCanvas
   hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, Esc, 1–6)
   stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode)
-  simulation/               SimulationController, SimulationState (quality budgets, mass presets,
-                            PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene
+  simulation/               SimulationController, SimulationState (quality budgets, mass presets, spin presets,
+                            PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene,
+                            kerrFrameData (per-spin disk table / gain / hot spots and per-view shadow table, cached)
   camera/                   CameraController, CameraPresets, orbitMath, viewRay (CPU twin of the shader's pixel→ray code) (+ tests)
   rendering/                capabilities.ts, colorSchemes.ts (disk colour schemes → 16-stop ramps + legend; + tests), materials/BlackHoleMaterial.ts,
                             postprocessing/PostPipeline.ts, shaders/{blackhole.vert,blackhole.frag, chunks/{noise,starfield}.glsl, index.ts}
-  physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO (+ tests)
-  physics/geodesics/        schwarzschildRay (float64 reference tracer + RAY_SETTINGS shared with the shader),
-                            deflection (independent quadrature, weak/strong-field laws) (+ tests)
-  physics/disk/             thinDisk (T(r) profile, Ω, orbital period, rotation sense, frequency shift g), hotSpots (orbiting patches, CPU twin of the shader), novikovThorne (relativistic flux, table for the shader), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
+  physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO, Kerr (horizons, ISCO, circular orbits, ZAMO frame, Carter potentials),
+                            KerrShadow (Bardeen curve → picture-plane table) (+ tests)
+  physics/geodesics/        kerrRay (float64 twin of the shader's Carter / Mino-time tracer + KERR_RAY_SETTINGS shared with the shader),
+                            kerrHamiltonianReference (test-only, independent integrator), schwarzschildRay (Binet tracer, now a
+                            cross-check for spin 0), deflection (independent quadrature, weak/strong-field laws) (+ tests)
+  physics/disk/             thinDisk (T(r) profile, Ω(r; a), orbital period, rotation sense, frequency shift g), hotSpots (orbiting patches that follow the ISCO, CPU twin of the shader), novikovThorne (Schwarzschild flux), kerrDisk (Page–Thorne flux for any spin, 128-entry table, g with the ZAMO observer, equal-luminosity gain), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
-tests/e2e/                  Playwright (installed Edge): foundation, blackhole, observatory, colour, interface, capture (opt-in)
+tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, rotation, advanced, observatory, colour, interface, capture (opt-in)
 docs/                       this folder
 ref/                        user's reference images (never bundled)
 ```
-Planned folders that do **not** exist yet (created only when they hold real code): `src/physics/{orbits,kerr}`, `src/rendering/shaders/kerr`, `src/experiments/`, `src/cinematic/`.
+Planned folders that do **not** exist yet (created only when they hold real code): `src/physics/orbits`, `src/experiments/`, `src/cinematic/`. (Kerr lives in `calculations/`, `geodesics/` and `disk/` next to the Schwarzschild code, and in the one fragment shader: a single integrator serves every spin, P-22.)
 
 ## 4. Dependency evaluation (decision D-05 + "do not install blindly")
 

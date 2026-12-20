@@ -4,8 +4,8 @@ import { uiStore } from '../../stores/uiStore';
 import { copyText } from '../../utils/clipboard';
 import { downloadBlob, timestampedName } from '../../utils/download';
 import { buildShareUrl, type SharedState } from '../../utils/shareState';
-import { IMAGE_ORDERS, IMAGE_ORDER_ORDER } from '../../simulation/SimulationState';
-import { PanelSection, Segmented, Toggle } from '../controls/Controls';
+import { IMAGE_ORDERS, IMAGE_ORDER_ORDER, QUALITY_BUDGETS, QUALITY_ORDER } from '../../simulation/SimulationState';
+import { PanelSection, Segmented, Slider, Toggle } from '../controls/Controls';
 
 function currentShareState(camera: SharedState['camera']): SharedState {
   const p = simulationStore.getState().params;
@@ -29,13 +29,14 @@ function currentShareState(camera: SharedState['camera']): SharedState {
       rotationSpeed: p.rotationSpeed,
       diskProfile: p.diskProfile,
       turbulence: p.turbulence,
+      spin: p.spin,
       imageOrder: p.imageOrder,
       colorScheme: p.colorScheme,
     },
   };
 }
 
-/** Third tab of the controls panel: overlays, sharing, image export, reset. */
+/** Fourth tab of the controls panel: rendering quality and exposure, overlays, sharing, image export, reset. */
 export function ToolsTab() {
   const controller = useSimulationController();
   const params = useSimulationStore((s) => s.params);
@@ -43,6 +44,9 @@ export function ToolsTab() {
   const setOverlayCritical = useSimulationStore((s) => s.setOverlayCritical);
   const resetVisuals = useSimulationStore((s) => s.resetVisuals);
   const setImageOrder = useSimulationStore((s) => s.setImageOrder);
+  const setQuality = useSimulationStore((s) => s.setQuality);
+  const setExposure = useSimulationStore((s) => s.setExposure);
+  const setStarfield = useSimulationStore((s) => s.setStarfield);
   const notice = (text: string) => uiStore.getState().showNotice(text);
 
   const copyLink = async () => {
@@ -71,6 +75,30 @@ export function ToolsTab() {
 
   return (
     <>
+      <PanelSection title="Rendering">
+        <div className="control">
+          <div className="control-head">
+            <span id="quality-label">Quality</span>
+            <span className="control-value">{QUALITY_BUDGETS[params.quality].label}</span>
+          </div>
+          <Segmented
+            label="Quality preset"
+            value={params.quality}
+            onChange={setQuality}
+            options={QUALITY_ORDER.map((q) => ({ value: q, label: QUALITY_BUDGETS[q].label, title: QUALITY_BUDGETS[q].note }))}
+          />
+          <p className="control-hint">{QUALITY_BUDGETS[params.quality].note}. Resolution only; no physics changes.</p>
+        </div>
+        <Slider
+          id="ctl-exposure"
+          label="Exposure"
+          position={Math.log(params.exposure / 0.25) / Math.log(4 / 0.25)}
+          onPosition={(p) => setExposure(0.25 * Math.pow(4 / 0.25, p))}
+          valueText={`${params.exposure.toFixed(2)}×`}
+        />
+        <Toggle id="ctl-starfield" label="Starfield" checked={params.starfield} onChange={setStarfield} />
+      </PanelSection>
+
       <PanelSection title="Overlays">
         <Toggle
           id="ctl-overlay-rings"

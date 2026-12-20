@@ -1,31 +1,36 @@
 // THE SINGULARITY — black-hole fragment shader.
 //
-// PHYSICS MODE: SCHWARZSCHILD · GEODESIC  (uLensing = 1)   or   FLAT (uLensing = 0)
+// PHYSICS MODE: SCHWARZSCHILD · GEODESIC (spin 0) or KERR · GEODESIC (spin ≠ 0)  (uLensing = 1)   or   FLAT (uLensing = 0)
 //
-// Every pixel builds a view ray for a *static observer* at the camera position and follows it
-// backwards through Schwarzschild spacetime (M = 1, black hole at the origin, spin axis +Y).
+// Every pixel builds a view ray for a locally non-rotating observer (ZAMO; a static observer when the hole does not
+// spin) at the camera position and follows it backwards through Kerr spacetime (M = 1, black hole at the origin,
+// spin axis +Y, uSpin = a/M; a = 0 is Schwarzschild).
 //
-//   * The ray stays in one plane, so it is integrated with the Binet equation
-//         u'' = −u + 3u²   (u = 1/r, ' = d/dφ)
-//     using RK4 in the swept angle φ. This is the same algorithm, with the same constants, as the
-//     float64 reference in src/physics/geodesics/schwarzschildRay.ts; the browser tests compare the two.
-//   * The ray crosses the equatorial plane exactly at φ = φc + kπ, so steps are cut to land there.
-//     Each crossing inside the annulus [r_in, r_out] samples the thin accretion disk.
-//   * Rays that fall to r = 2 are captured (black). Rays that leave are extrapolated to infinity and
-//     look up the background sky in their *exit* direction — this is the gravitational lensing.
+//   * Kerr geodesics are not planar. Carter's constants of motion (λ = L_z/E and η) separate the equations, and the
+//     ray is integrated with RK4 in "Mino time" in the variables u = 1/r and μ = cos θ (no singularity at infinity
+//     or on the spin axis). For a = 0 this is exactly the Binet equation of Milestone 03. The same algorithm, with
+//     the same constants, is the float64 reference in src/physics/geodesics/kerrRay.ts; the browser tests compare the
+//     two ray by ray, and the CPU tracer is in turn checked against an independent Hamiltonian integrator and
+//     Bardeen's analytic shadow curve.
+//   * The ray crosses the equatorial plane where μ changes sign; the crossing (radius, azimuth, local direction) is
+//     found by cubic Hermite interpolation inside the step. Each crossing inside the annulus [r_in, r_out] samples
+//     the thin accretion disk.
+//   * Rays that fall to r₊ + 0.02 are captured (black). Rays that leave r = 200 look up the background sky in
+//     their *exit* direction — this is the gravitational lensing.
 //   * Rays that wind so many times that the step budget runs out are left black. They belong to the
-//     higher-order photon-ring images, which are far thinner than a pixel (≈ e^-π per half turn).
+//     higher-order photon-ring images, which are far thinner than a pixel.
 //
 // uLensing = 0 draws the same scene with straight rays through flat space (the Milestone 01 picture
 // plus a flat disk): it exists so the effect of curved spacetime can be switched on and off.
 //
 // What is physics and what is not: ray paths, capture, the shadow, the frequency shift g and the
-// T(r) profile (Newtonian-limit thin disk) follow the equations in docs/PHYSICS_SPECIFICATION.md.
+// T(r) profile (Page–Thorne thin disk for the chosen spin) follow the equations in docs/PHYSICS_SPECIFICATION.md.
 // The turbulent streaks and the emerald colour ramp are artistic. Doppler beaming can be damped
 // (uDoppler < 1) for legibility and is then NOT physical; the UI says so.
 //
-// Injected #defines (src/rendering/materials/BlackHoleMaterial.ts, from RAY_SETTINGS):
-//   DPHI_MAX, STEP_FRACTION, U_EXIT, U_HORIZON, DISK_PEAK, MAX_STEPS
+// Injected #defines (src/rendering/materials/BlackHoleMaterial.ts, from KERR_RAY_SETTINGS):
+//   ANGLE_STEP, RADIAL_FRACTION, POLE_APPROACH, AZIMUTH_STEP, U_EXIT, HORIZON_MARGIN, RADIAL_FLOOR, FLOOR_MU, FLOOR_LAMBDA, FLOOR_SPEED,
+//   WINDING_SUPERSAMPLE, DISK_PEAK, MAX_STEPS, HOT_SPOT_COUNT, FLUX_N, SHADOW_N
 
 uniform vec2  uResolution;   // drawing-buffer size, pixels
 uniform vec3  uCamPos;       // camera position (M units)
@@ -34,9 +39,11 @@ uniform vec3  uUp;
 uniform vec3  uForward;      // unit vector camera → black hole
 uniform float uTanHalfFov;   // tan(fovY / 2)
 uniform vec2  uShift;        // NDC position of the black hole centre (pan)
-uniform float uShadowAngle;  // analytic shadow angular radius, radians (anti-aliasing of the edge only)
+uniform float uShadowAngle;  // flat mode: angular radius of the black sphere; lensed mode: mean shadow radius (unused)
+uniform float uSpin;         // black-hole spin a/M, −0.998 … 0.998 (positive = the disk turns with the hole)
+uniform vec4 uShadowTab[SHADOW_N / 4];   // shadow edge: angular radius at SHADOW_N picture-plane angles ψ = −π … π (Bardeen)
 uniform float uStarfield;    // 1 = draw background sky
-uniform float uDebugMode;    // 0 normal · 1 flat grey sky · 2 encode deflection · 3 encode first disk radius
+uniform float uDebugMode;    // 0 normal · 1 flat grey sky · 2 encode deflection · 3 encode first disk radius · 4 encode disk flux at the first hit · 5 encode its azimuth
 uniform float uLensing;      // 1 = integrate geodesics · 0 = straight rays
 uniform float uDisk;         // 1 = draw the accretion disk
 uniform float uMaxSteps;     // integration step budget (quality preset)
@@ -49,7 +56,7 @@ uniform float uProfile;      // 0 = relativistic (Novikov–Thorne) flux table, 
 uniform float uProfileGain;   // keeps both profiles at equal integrated brightness
 uniform float uTurbulence;   // strength of the plasma turbulence, 1 = default
 uniform float uImageSel;     // 0 all images, 1 direct (n = 0), 2 secondary (n = 1), 3 ring (n >= 2)
-uniform vec4 uFluxTab[(FLUX_N + 3) / 4];   // ln q table, q = F / (F_max (r - 6)^2), 128 entries
+uniform vec4 uFluxTab[(FLUX_N + 3) / 4];   // ln q table, q = F / (F_max (r - r_isco)^2) at r = r_isco + (r_max - r_isco) (i/(N-1))^2
 uniform float uSpotsOn;      // 1 = draw the orbiting hot spots
 uniform float uSpotBoost;    // fractional temperature increase at a spot's centre
 uniform vec4 uSpots[HOT_SPOT_COUNT];   // radius, azimuth at t = 0, arc sigma, radial sigma (M, radians)
@@ -88,11 +95,13 @@ vec3 diskRamp(float t) {
   return c;
 }
 
-// Relativistic thin-disk flux F(r)/F_max from the table built on the CPU (physics/disk/novikovThorne.ts).
-// The table holds ln q with q = F / (F_max (r - 6)^2); F vanishes quadratically at the ISCO.
+// Relativistic thin-disk flux F(r)/F_max from the table built on the CPU (physics/disk/kerrDisk.ts) for the current spin.
+// The table holds ln q with q = F / (F_max (r - r_isco)^2) at nodes uniform in sqrt(r - r_isco); F vanishes
+// quadratically at the ISCO, and the nodes crowd in next to it where q changes fastest.
 float fluxRel(float r) {
-  float x = clamp(r - 6.0, 0.0, FLUX_RMAX - 6.0);
-  float s = clamp(x * (float(FLUX_N) - 1.0) / (FLUX_RMAX - 6.0), 0.0, float(FLUX_N) - 1.0001);
+  float span = FLUX_RMAX - uDiskRadii.x;
+  float x = clamp(r - uDiskRadii.x, 0.0, span);
+  float s = clamp(sqrt(x / span) * (float(FLUX_N) - 1.0), 0.0, float(FLUX_N) - 1.0001);
   int i = int(s);
   float f = s - float(i);
   int j = i + 1;
@@ -115,7 +124,7 @@ const float TURB_LIFE = 120.0;
 const float TURB_MEAN = 0.80;   // mean of the texture below, so brightness is unchanged on average
 
 float turbulenceLayer(float r, float az, float footprint, float age, float seed) {
-  float omega = pow(r, -1.5);
+  float omega = 1.0 / (pow(r, 1.5) + uSpin);   // Kerr circular orbit: Ω = 1/(r^(3/2) + a)
   float adv = az + omega * age;
   vec3 coarse = vec3(cos(adv) * 2.4, sin(adv) * 2.4, r * 0.95 + seed);
   vec3 fine = vec3(cos(adv + 1.7) * 1.1, sin(adv + 1.7) * 1.1, r * 3.4 + 3.1 + seed * 1.7);
@@ -149,7 +158,7 @@ float hotSpotField(float r, float az) {
   float sum = 0.0;
   for (int i = 0; i < HOT_SPOT_COUNT; i++) {
     vec4 s = uSpots[i];
-    float centre = s.y - pow(s.x, -1.5) * uTime * uDiskSpin;
+    float centre = s.y - uTime * uDiskSpin / (pow(s.x, 1.5) + uSpin);
     float d = az - centre;
     d -= 6.283185307 * floor((d + 3.141592654) / 6.283185307);   // wrap to [-pi, pi)
     float arc = d * s.x / s.z;
@@ -198,7 +207,7 @@ vec4 diskShade(float r, float az, float g, float footprint) {
   }
   vec3 colour = hue * level * uDiskBright * diskTexture(r, az, footprint);
   float fade = min(6.0, 0.35 * (uDiskRadii.y - uDiskRadii.x));
-  float edge = smoothstep(uDiskRadii.x, uDiskRadii.x + 0.45, r) * (1.0 - smoothstep(uDiskRadii.y - fade, uDiskRadii.y, r));
+  float edge = smoothstep(uDiskRadii.x, uDiskRadii.x * 1.075, r) * (1.0 - smoothstep(uDiskRadii.y - fade, uDiskRadii.y, r));   // inner fade: 0.45 M at the ISCO of a = 0
   return vec4(colour, edge * 0.97);
 }
 
@@ -214,6 +223,63 @@ vec3 ringOverlay(float r, float footprint) {
   return vec3(1.0, 0.70, 0.22) * (0.85 * lineGrid + 1.25 * lineIsco);
 }
 
+// ── Kerr geodesics ───────────────────────────────────────────────────────────────────────────────
+//
+// The ray state is (u, u', μ, μ', φ) with u = 1/r, μ = cos θ, ' = d/dσ (Mino time, dσ = dτ/Σ). Carter's separation gives
+//     u'² = P(u) = 1 + (2c − K) u² + 2K u³ + (c² − a²K) u⁴            c = a² − aλ,  K = η + (λ − a)²
+//     μ'² = η − (η + λ² − a²) μ² − a² μ⁴
+//     φ'  = λ/(1 − μ²) − a + a (r² + a² − aλ)/Δ                       (the photon that really arrives; the traced ray goes backwards)
+// and the second-order forms u'' = P'(u)/2, μ'' = Θμ'(μ)/2 are integrated (no square roots, no turning-point logic).
+// CPU twin with the derivation and the tests: src/physics/geodesics/kerrRay.ts. Keep the two in sync.
+
+float gA;        // spin a
+float gLambda;   // L_z / E of the photon
+float gC;        // a² − aλ
+float gA1;       // u'' = u (gA1 + u (gA2 + u gA3))
+float gA2;
+float gA3;
+float gE;        // η + λ² − a²   (μ'' = −μ (gE + 2a²μ²))
+
+// sin²θ from (μ, μ'), without cancellation: the polar equation's first integral is μ'² = q (η + a²μ²) − λ²μ², so
+//   q = (μ'² + λ²μ²) / (η + a²μ²).
+// Next to the spin axis 1 − μ² is useless (μ rounds to 1, spacing 6e-8) and λ/q is a narrow spike there; with this q the
+// spike is a Lorentzian whose integral across the axis is exactly π sign(λ). (The floor is only for stray RK stages.)
+float gEta;      // Carter's η
+float sin2Theta(float mu, float mud) {
+  return (mud * mud + gLambda * gLambda * mu * mu) / max(gEta + gA * gA * mu * mu, 1e-30);
+}
+
+// (u'', μ'', φ' of the traced ray) at the state (u, μ, μ').
+vec3 kerrRates(float u, float mu, float mud) {
+  float q = sin2Theta(mu, mud);
+  float u2 = u * u;
+  float accU = u * (gA1 + u * (gA2 + u * gA3));
+  float accMu = -mu * (gE + 2.0 * gA * gA * mu * mu);
+  float rate = gLambda / max(q, FLOOR_MU) - gA + gA * (1.0 + gC * u2) / (1.0 - 2.0 * u + gA * gA * u2);
+  return vec3(accU, accMu, -rate);
+}
+
+// Cubic Hermite interpolation on [0, 1] (end values y0, y1, slopes m0, m1 per unit s) and its slope.
+float hermite(float y0, float m0, float y1, float m1, float s) {
+  float s2 = s * s;
+  float s3 = s2 * s;
+  return (2.0 * s3 - 3.0 * s2 + 1.0) * y0 + (s3 - 2.0 * s2 + s) * m0 + (-2.0 * s3 + 3.0 * s2) * y1 + (s3 - s2) * m1;
+}
+float hermiteSlope(float y0, float m0, float y1, float m1, float s) {
+  float s2 = s * s;
+  return (6.0 * s2 - 6.0 * s) * y0 + (3.0 * s2 - 4.0 * s + 1.0) * m0 + (-6.0 * s2 + 6.0 * s) * y1 + (3.0 * s2 - 2.0 * s) * m1;
+}
+
+// Angular radius of the shadow in the picture-plane direction of `rayDir` (table from the CPU, KerrShadow.ts).
+float shadowAngleAt(vec3 rayDir) {
+  float psi = atan(dot(rayDir, uUp), dot(rayDir, uRight));
+  float f = (psi + PI) * (float(SHADOW_N) / (2.0 * PI));
+  float fl = floor(f);
+  int i = int(fl) % SHADOW_N;
+  int j = (i + 1) % SHADOW_N;
+  return mix(uShadowTab[i >> 2][i & 3], uShadowTab[j >> 2][j & 3], f - fl);
+}
+
 // ── Tracing one view ray ─────────────────────────────────────────────────────────────────────────
 
 struct Trace {
@@ -221,6 +287,8 @@ struct Trace {
   float status;       // 0 captured · 1 escaped · 2 unresolved (step budget) · 3 stopped at an opaque disk
   float deflection;   // angle between view direction and exit direction (escaped rays), radians
   float firstDiskR;   // radius of the first crossing inside the disk annulus, −1 if none
+  float firstDiskAz;  // scene azimuth atan(z, x) of that crossing
+  float winding;      // angle swept on the sky sphere, Σ h √(η + λ²): large near the photon region
 };
 
 Trace traceView(vec3 rayDir, float pixelAngle) {
@@ -229,7 +297,8 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
   float theta = atan(length(cross(rayDir, uForward)), cosT);
   float tan2 = (1.0 - cosT * cosT) / max(cosT * cosT, 1e-4);
   float aa = 0.75 * pixelAngle / (1.0 + tan2);
-  float shadowMask = smoothstep(uShadowAngle - aa, uShadowAngle + aa, theta);
+  float shadowAngle = uLensing > 0.5 ? shadowAngleAt(rayDir) : uShadowAngle;
+  float shadowMask = smoothstep(shadowAngle - aa, shadowAngle + aa, theta);
 
   float rin = uDiskRadii.x;
   float rout = uDiskRadii.y;
@@ -240,96 +309,183 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
   tr.status = 2.0;
   tr.deflection = 0.0;
   tr.firstDiskR = -1.0;
+  tr.firstDiskAz = 0.0;
+  tr.winding = 0.0;
   float transmit = 1.0;
   vec3 exitDir = rayDir;
 
   if (uLensing > 0.5) {
-    // ── curved spacetime: planar Binet integration ──────────────────────────────────────────────
-    vec3 e1 = uCamPos / d;
-    float vr = dot(rayDir, e1);
-    vec3 vperp = rayDir - vr * e1;
-    float vt = length(vperp);
-    vec3 helper = abs(e1.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-    vec3 e2 = vt > 1e-6 ? vperp / vt : normalize(cross(e1, helper));
-    float vtS = max(vt, 1e-6);
+    // ── curved spacetime: Kerr geodesic from a locally non-rotating observer at the camera ───────
+    float a = uSpin;
+    float rPlus = 1.0 + sqrt(max(1.0 - a * a, 0.0));
+    float uCapture = 1.0 / (rPlus + HORIZON_MARGIN);
 
-    float u0 = 1.0 / d;
-    float f0 = 1.0 - 2.0 * u0;
-    float b = d * vtS / sqrt(f0);
-    float lambda = -b * cross(e1, e2).y;       // photon L_y / E at emission (traced ray is reversed)
-    float u = u0;
-    float w = -u0 * sqrt(f0) * vr / vtS;
-    float phi = 0.0;
+    float mu0 = uCamPos.y / d;
+    float rho = length(uCamPos.xz);
+    float sinT = max(rho / d, 1e-6);
+    float s2 = sinT * sinT;
+    float sigma = d * d + a * a * mu0 * mu0;
+    float delta = d * d - 2.0 * d + a * a;
+    float bigA = (d * d + a * a) * (d * d + a * a) - a * a * delta * s2;
+    float alpha = sqrt(sigma * delta / bigA);
+    float omega = 2.0 * a * d / bigA;
+    float varpi = sqrt(bigA * s2 / sigma);
+    vec3 rHat = uCamPos / d;
+    vec3 phiHat = rho > 1e-6 ? vec3(uCamPos.z, 0.0, -uCamPos.x) / rho : vec3(0.0, 0.0, -1.0);
+    vec3 thHat = cross(phiHat, rHat);
+    float dr = dot(rayDir, rHat);
+    float dth = dot(rayDir, thHat);
+    float dph = dot(rayDir, phiHat);
+    float eLoc = 1.0 / (alpha - omega * varpi * dph);
+    float lambda = -varpi * dph * eLoc;
+    // never exactly 0: a ray in the plane of the spin axis and the camera must still swing round by π as it passes the axis
+    lambda = abs(lambda) < FLOOR_LAMBDA ? (lambda < 0.0 ? -FLOOR_LAMBDA : FLOOR_LAMBDA) : lambda;
+    float pTheta = -sqrt(sigma) * eLoc * dth;
+    float eta = pTheta * pTheta + mu0 * mu0 * (lambda * lambda / s2 - a * a);
+    float obsFactor = (1.0 - omega * lambda) / alpha;         // frequency factor of the observer, see the g of the disk below
 
-    float nextCross = 1.0e9;
-    if (abs(e1.y) + abs(e2.y) > 1e-9) {
-      nextCross = atan(-e1.y, e2.y);
-      nextCross -= PI * floor(nextCross / PI);
-      if (nextCross < 1e-7) nextCross += PI;
-    }
+    gA = a;
+    gLambda = lambda;
+    gC = a * a - a * lambda;
+    float kk = eta + (lambda - a) * (lambda - a);
+    gA1 = 2.0 * gC - kk;
+    gA2 = 3.0 * kk;
+    gA3 = 2.0 * (gC * gC - a * a * kk);
+    gE = eta + lambda * lambda - a * a;
+    gEta = eta;
 
+    float bEff = sqrt(max(eta, 0.0) + lambda * lambda);
+    float hAngle = ANGLE_STEP / max(bEff, 1e-3);
+
+    float u = 1.0 / d;
+    float ud = -sqrt(delta * sigma) * eLoc * dr * u * u;      // du/dσ = −ṙ/r²
+    float mu = mu0;
+    float mud = -sinT * sqrt(sigma) * eLoc * dth;
+    float phi = -atan(uCamPos.z, uCamPos.x);
+
+    // previous state, kept for the plane-crossing interpolation (done at the top of the next iteration, when the
+    // derivatives at the new state are available: this keeps ONE derivative call site per RK stage)
+    bool pend = false;
+    float pu = 0.0, pud = 0.0, pmu = 0.0, pmud = 0.0, pphi = 0.0, pphid = 0.0, ph = 0.0;
+    float winding = 0.0;
     int planeN = 0;
     int budget = int(uMaxSteps);
-    for (int i = 0; i < MAX_STEPS; i++) {
-      if (i >= budget) break;
-      if (w < 0.0 && u < U_EXIT) { tr.status = 1.0; break; }
-      if (u >= U_HORIZON) { tr.status = 0.0; break; }
-      if (u <= 0.0) { tr.status = 1.0; break; }
 
-      float h = min(DPHI_MAX, STEP_FRACTION * u / max(abs(w), 1e-12));
-      float toCross = nextCross - phi;
-      bool landed = false;
-      if (h >= toCross) { h = toCross; landed = true; }
+    for (int i = 0; i <= MAX_STEPS; i++) {
+      vec3 k1 = kerrRates(u, mu, mud);
 
-      // classical RK4 for u' = w, w' = −u + 3u²  (identical to binetRk4 in schwarzschildRay.ts)
-      float k1u = w;
-      float k1w = -u + 3.0 * u * u;
-      float ua = u + 0.5 * h * k1u;
-      float k2u = w + 0.5 * h * k1w;
-      float k2w = -ua + 3.0 * ua * ua;
-      float ub = u + 0.5 * h * k2u;
-      float k3u = w + 0.5 * h * k2w;
-      float k3w = -ub + 3.0 * ub * ub;
-      float uc = u + h * k3u;
-      float k4u = w + h * k3w;
-      float k4w = -uc + 3.0 * uc * uc;
-      u += (h / 6.0) * (k1u + 2.0 * k2u + 2.0 * k3u + k4u);
-      w += (h / 6.0) * (k1w + 2.0 * k2w + 2.0 * k3w + k4w);
-      phi += h;
-
-      if (landed) {
-        phi = nextCross;
-        nextCross += PI;
-        if (u > 0.0 && u < U_HORIZON) {
-          float r = 1.0 / u;
+      if (pend) {
+        pend = false;
+        float s = pmu / (pmu - mu);
+        for (int it = 0; it < 4; it++) {
+          float f = hermite(pmu, ph * pmud, mu, ph * mud, s);
+          float df = hermiteSlope(pmu, ph * pmud, mu, ph * mud, s);
+          s = clamp(s - f / (abs(df) > 1e-12 ? df : 1e-12), 0.0, 1.0);
+        }
+        float uc = hermite(pu, ph * pud, u, ph * ud, s);
+        if (uc > 0.0) {
+          float r = 1.0 / uc;
           // image order of this crossing: n = number of disk-plane crossings met so far along the ray
           bool shown = uImageSel < 0.5 || (uImageSel < 1.5 ? planeN == 0 : (uImageSel < 2.5 ? planeN == 1 : planeN >= 2));
           planeN += 1;
           if (r >= rin && r <= rout) {
-            if (tr.firstDiskR < 0.0) tr.firstDiskR = r;
+            float az = -hermite(pphi, ph * pphid, phi, ph * k1.z, s);   // scene azimuth atan(z, x) of the crossing
+            if (tr.firstDiskR < 0.0) { tr.firstDiskR = r; tr.firstDiskAz = az; }
             if (shown && (uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {
-              vec3 pos = r * (cos(phi) * e1 + sin(phi) * e2);
-              float az = atan(pos.z, pos.x);
-              float g = sqrt(max(1.0 - 3.0 / r, 0.0)) / ((1.0 - pow(r, -1.5) * lambda) * sqrt(f0));
-              // pixel footprint across the disk: path length × pixel angle ÷ sine of the grazing angle
-              vec3 tangent = -sin(phi) * e1 + cos(phi) * e2;
-              float sinGraze = max(abs(tangent.y) * b * u * sqrt(max(1.0 - 2.0 * u, 0.0)), 0.03);
+              // frequency shift of gas on a circular equatorial orbit, seen by the camera's local observer
+              float rs15 = r * sqrt(r);
+              float omegaG = 1.0 / (rs15 + a);
+              float ut = (rs15 + a) / (sqrt(sqrt(r * r * r)) * sqrt(max(rs15 - 3.0 * sqrt(r) + 2.0 * a, 1e-6)));
+              float g = obsFactor / (ut * (1.0 - omegaG * lambda));
+              // pixel footprint across the disk: path length × pixel angle ÷ sine of the grazing angle, from the
+              // local direction at the crossing (the vertical part of the direction is μ'/r)
+              float udC = hermiteSlope(pu, ph * pud, u, ph * ud, s) / ph;
+              float mudC = hermiteSlope(pmu, ph * pmud, mu, ph * mud, s) / ph;
+              float dC = r * r - 2.0 * r + a * a;
+              float aC = (r * r + a * a) * (r * r + a * a) - a * a * dC;
+              float varpiC = sqrt(aC) / r;
+              float vertical = abs(mudC) / r;
+              float radialC = udC * r * r / (sqrt(max(dC, 1e-6)) * r);
+              float sinGraze = max(vertical / sqrt(radialC * radialC + vertical * vertical + lambda * lambda / (varpiC * varpiC)), 0.03);
               float footprint = pixelAngle * d / sinGraze;
-              vec4 s = uDisk > 0.5 ? diskShade(r, az, g, footprint) : vec4(0.0);
-              tr.radiance += transmit * (s.a * s.rgb + ringOverlay(r, footprint));
-              transmit *= 1.0 - s.a;
+              vec4 sh = uDisk > 0.5 ? diskShade(r, az, g, footprint) : vec4(0.0);
+              tr.radiance += transmit * (sh.a * sh.rgb + ringOverlay(r, footprint));
+              transmit *= 1.0 - sh.a;
               if (transmit < 0.02) { tr.status = 3.0; break; }
             }
             if (uDebugMode > 2.5) { tr.status = 3.0; break; }
           }
         }
       }
-    }
 
-    if (tr.status == 1.0) {
-      float phiInf = phi + atan(max(u, 1e-12), -w);
-      exitDir = cos(phiInf) * e1 + sin(phiInf) * e2;
-      tr.deflection = acos(clamp(dot(exitDir, rayDir), -1.0, 1.0));
+      if (i >= budget) break;
+      if (u <= U_EXIT * (1.0 + 1e-5) && ud < 0.0) { tr.status = 1.0; break; }
+      if (u > uCapture) { tr.status = 0.0; break; }
+
+      float rsd = max(1.0 / u - rPlus, RADIAL_FLOOR);
+      float hRadial = RADIAL_FRACTION * rsd * u * u / max(abs(ud), FLOOR_SPEED);
+      float q = max(sin2Theta(mu, mud), FLOOR_MU);
+      float hPhi = AZIMUTH_STEP * q / max(abs(lambda), FLOOR_LAMBDA);
+      float h = min(min(hRadial, hAngle), hPhi);
+      float qDot = -2.0 * mu * mud;
+      if (qDot < 0.0) h = min(h, POLE_APPROACH * q / max(-qDot, FLOOR_SPEED));   // heading for the spin axis: see the azimuth spike coming
+      if (ud < 0.0) h = min(h, (u - U_EXIT) / -ud);              // land the last step on r = 200: every ray stops at the same radius
+
+      // classical RK4 for (u, u', μ, μ', φ); k1 holds (u'', μ'', φ') at the start
+      float hh = 0.5 * h;
+      float u2 = u + hh * ud;
+      float ud2 = ud + hh * k1.x;
+      float mu2 = mu + hh * mud;
+      float mud2 = mud + hh * k1.y;
+      vec3 k2 = kerrRates(u2, mu2, mud2);
+      float u3 = u + hh * ud2;
+      float ud3 = ud + hh * k2.x;
+      float mu3 = mu + hh * mud2;
+      float mud3 = mud + hh * k2.y;
+      vec3 k3 = kerrRates(u3, mu3, mud3);
+      float u4 = u + h * ud3;
+      float ud4 = ud + h * k3.x;
+      float mu4 = mu + h * mud3;
+      float mud4 = mud + h * k3.y;
+      vec3 k4 = kerrRates(u4, mu4, mud4);
+
+      float w = h / 6.0;
+      float uNew = u + w * (ud + 2.0 * ud2 + 2.0 * ud3 + ud4);
+      float udNew = ud + w * (k1.x + 2.0 * k2.x + 2.0 * k3.x + k4.x);
+      float muNew = mu + w * (mud + 2.0 * mud2 + 2.0 * mud3 + mud4);
+      float mudNew = mud + w * (k1.y + 2.0 * k2.y + 2.0 * k3.y + k4.y);
+      float phiNew = phi + w * (k1.z + 2.0 * k2.z + 2.0 * k3.z + k4.z);
+      winding += h * bEff;
+
+      if (mu * muNew < 0.0) {
+        pend = true;
+        pu = u; pud = ud; pmu = mu; pmud = mud; pphi = phi; pphid = k1.z; ph = h;
+      }
+      u = uNew; ud = udNew; mu = muNew; mud = mudNew; phi = phiNew;
+    }
+    tr.winding = winding;
+
+    if (tr.status == 1.0 || tr.status == 2.0) {
+      // direction at infinity: the coordinate velocity (ṙ, r θ', r sin θ φ') in the (r̂, θ̂, φ̂) triad at the stop point.
+      // A ray that ran out of steps (status 2) is still winding around the photon region: it lies within about a pixel
+      // of the shadow edge, its true exit direction is unknowable without many more steps, and the current direction
+      // is used as a stand-in. The shadow mask below then draws the edge exactly where Bardeen's curve puts it, instead
+      // of leaving a black band whose width depends on the step budget.
+      float rr = 1.0 / u;
+      float sinE = sqrt(sin2Theta(mu, mud));
+      if (sinE > 1e-4) {
+        float az = -phi;
+        vec3 rE = vec3(sinE * cos(az), mu, sinE * sin(az));
+        vec3 pE = vec3(sin(az), 0.0, -cos(az));
+        vec3 tE = cross(pE, rE);
+        float cr = -ud / (u * u);
+        float cth = -rr * mud / sinE;
+        float cph = rr * sinE * kerrRates(u, mu, mud).z;
+        exitDir = normalize(cr * rE + cth * tE + cph * pE);
+      } else {
+        exitDir = vec3(0.0, sign(mu), 0.0);
+      }
+      if (tr.status == 1.0) tr.deflection = atan(length(cross(exitDir, rayDir)), dot(exitDir, rayDir));
     }
   } else {
     // ── flat space: straight ray, black sphere subtending the analytic shadow angle ─────────────
@@ -347,6 +503,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
         float r = length(pos.xz);
         if (r >= rin && r <= rout) {
           tr.firstDiskR = r;
+          tr.firstDiskAz = atan(pos.z, pos.x);
           if ((uImageSel < 0.5 || uImageSel < 1.5) && (uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {   // flat rays: only the direct image exists
             float footprint = pixelAngle * t / max(abs(rayDir.y), 0.03);
             vec4 s = uDisk > 0.5 ? diskShade(r, atan(pos.z, pos.x), 1.0, footprint) : vec4(0.0);
@@ -359,16 +516,17 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
   }
 
   // ── background sky for rays that escaped ─────────────────────────────────────────────────────────
-  if (tr.status == 1.0 && transmit > 0.0 && uDebugMode < 1.5) {
+  if ((tr.status == 1.0 || (tr.status == 2.0 && uLensing > 0.5)) && transmit > 0.0 && uDebugMode < 1.5) {
     vec3 sky = vec3(0.0);
     if (uStarfield > 0.5) sky = backgroundSky(exitDir, pixelAngle);
     if (uDebugMode > 0.5) sky = vec3(0.5);
     tr.radiance += transmit * sky * shadowMask;
   }
 
-  // Overlay: the analytic critical curve. With lensing on, the integrated photon ring should lie on it.
+  // Overlay: the critical curve (Bardeen's analytic shadow edge for the camera's position and the hole's spin).
+  // With lensing on, the integrated photon ring should lie on it.
   if (uOverlayCritical > 0.5 && uDebugMode < 1.5) {
-    float line = 1.0 - smoothstep(0.0, 2.0 * aa, abs(theta - uShadowAngle));
+    float line = 1.0 - smoothstep(0.0, 2.0 * aa, abs(theta - shadowAngle));
     tr.radiance += vec3(0.80, 0.90, 1.0) * 0.85 * line;
   }
   return tr;
@@ -396,34 +554,35 @@ void main() {
   float pixelAngle = 2.0 * uTanHalfFov / uResolution.y;
   vec3 centreDir = viewRay(vNdc);
 
-  // Rays that graze the photon sphere (|b / b_c − 1| < 5 %) sample images that are thinner than a pixel
-  // (the photon ring, the shadow edge); a single ray per pixel would make them dotted. Five rotated-grid
-  // samples are averaged there only, so the cost stays a few percent of the frame. (One call site of
-  // traceView inside a loop: the GPU compiler would otherwise duplicate the whole integrator.)
-  int samples = 1;
-  if (uLensing > 0.5 && uDebugMode < 1.5) {
-    float d = length(uCamPos);
-    vec3 e1 = uCamPos / d;
-    float vt = length(centreDir - dot(centreDir, e1) * e1);
-    float b = d * vt / sqrt(1.0 - 2.0 / d);
-    if (abs(b / 5.196152 - 1.0) < 0.05) samples = 5;
-  }
-
+  // Rays that wind around the photon region (swept angle > WINDING_SUPERSAMPLE) sample images that are thinner than a
+  // pixel (the photon ring, the shadow edge); a single ray per pixel would make them dotted. Five rotated-grid samples
+  // are averaged there only, so the cost stays a few percent of the frame. The first sample is the pixel centre and
+  // decides. (ONE call site of traceView inside a loop: the GPU compiler would otherwise duplicate the whole integrator.)
   vec3 radiance = vec3(0.0);
+  float count = 0.0;
   Trace centre;
   vec2 pxNdc = vec2(2.0 / uResolution.x, 2.0 / uResolution.y);
   for (int i = 0; i < 5; i++) {
-    if (i >= samples) break;
     Trace tr = traceView(viewRay(vNdc + pxNdc * SUB[i]), pixelAngle);
     radiance += tr.radiance;
-    if (i == 0) centre = tr;
+    count += 1.0;
+    if (i == 0) {
+      centre = tr;
+      if (!(tr.winding > WINDING_SUPERSAMPLE) || uDebugMode > 1.5) break;
+    }
   }
-  radiance /= float(samples);
+  radiance /= count;
 
   // ── debug read-back modes: raw values, no tone mapping (see BlackHoleRenderer.renderDebug) ──────
   if (uDebugMode > 1.5) {
     if (uDebugMode < 2.5) {
       outColor = vec4(encode16(centre.deflection / PI).xy, centre.status == 1.0 ? 1.0 : (centre.status == 0.0 ? 0.0 : 0.5), 1.0);
+    } else if (uDebugMode > 4.5) {
+      // mode 5: the azimuth of the first disk hit, as a fraction of a turn
+      outColor = vec4(encode16(fract(centre.firstDiskAz / (2.0 * PI))).xy, centre.firstDiskR >= 0.0 ? 1.0 : 0.0, 1.0);
+    } else if (uDebugMode > 3.5) {
+      // mode 4: the disk flux F/F_max (table lookup) at the first disk hit
+      outColor = vec4(encode16(centre.firstDiskR >= 0.0 ? fluxRel(centre.firstDiskR) : 0.0).xy, centre.firstDiskR >= 0.0 ? 1.0 : 0.0, 1.0);
     } else {
       outColor = vec4(encode16(max(centre.firstDiskR, 0.0) / 128.0).xy, centre.firstDiskR >= 0.0 ? 1.0 : 0.0, 1.0);
     }

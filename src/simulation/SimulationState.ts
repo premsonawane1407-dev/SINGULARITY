@@ -1,6 +1,7 @@
 import type { OrbitState } from '../camera/orbitMath';
 import { DEFAULT_ORBIT } from '../camera/CameraPresets';
 import { DEFAULT_COLOR_SCHEME, type ColorSchemeId } from '../rendering/colorSchemes';
+import { SPIN_LIMIT } from '../physics/calculations/Kerr';
 
 // ── Disk model and image order (Milestone 05) ─────────────────────────────────────────────────
 
@@ -87,7 +88,7 @@ export const QUALITY_ORDER: readonly QualityPreset[] = ['low', 'medium', 'high',
 
 export const QUALITY_BUDGETS: Record<QualityPreset, QualityBudget> = {
   low: { label: 'Low', maxPixelRatio: 1, renderScale: 0.6, maxSteps: 160, note: '60 % resolution, 160 ray steps — for weak GPUs and phones' },
-  medium: { label: 'Medium', maxPixelRatio: 1.25, renderScale: 0.85, maxSteps: 224, note: '85 % resolution, 224 ray steps' },
+  medium: { label: 'Medium', maxPixelRatio: 1.25, renderScale: 0.85, maxSteps: 256, note: '85 % resolution, 256 ray steps' },
   high: { label: 'High', maxPixelRatio: 1.5, renderScale: 1, maxSteps: 320, note: 'Native resolution, 320 ray steps' },
   ultra: { label: 'Ultra', maxPixelRatio: 2, renderScale: 1, maxSteps: 448, note: 'Native resolution, 448 ray steps' },
 };
@@ -110,6 +111,21 @@ export const MASS_PRESETS: readonly MassPreset[] = [
   { id: 'cygx1', label: 'Cyg X-1', massSolar: 21.2, note: 'Cygnus X-1 (≈ 21 M☉)' },
   { id: 'sgra', label: 'Sgr A*', massSolar: 4.3e6, note: 'Milky Way centre (≈ 4.3 × 10⁶ M☉)' },
   { id: 'm87', label: 'M87*', massSolar: 6.5e9, note: 'M87 galaxy (≈ 6.5 × 10⁹ M☉)' },
+];
+
+export interface SpinPreset {
+  value: number;
+  label: string;
+  note: string;
+}
+
+/** Spin chips in the UI; negative values turn the hole against the disk (retrograde disk). */
+export const SPIN_PRESETS: readonly SpinPreset[] = [
+  { value: -0.9, label: '−0.9', note: 'Retrograde: the disk turns against the hole (ISCO 8.7 M)' },
+  { value: 0, label: '0', note: 'No rotation: the Schwarzschild solution' },
+  { value: 0.5, label: '0.5', note: 'Moderate prograde spin (ISCO 4.2 M)' },
+  { value: 0.9, label: '0.9', note: 'Fast prograde spin (ISCO 2.3 M)' },
+  { value: SPIN_LIMIT, label: '0.998', note: 'Thorne limit: accretion cannot spin a hole up further (ISCO 1.24 M)' },
 ];
 
 // ── Parameters ──────────────────────────────────────────────────────────────────────────────────
@@ -135,6 +151,8 @@ export interface SimulationParams {
   glow: number;
   /** Outer radius of the disk, M (a model choice; the inner edge is the ISCO). */
   diskOuterRadius: number;
+  /** Black-hole spin a/M, −0.998 … 0.998. Positive: the disk turns the same way as the hole (prograde); negative: against it. */
+  spin: number;
   /** Overlay: amber radius rings on the disk plane (every 5 M, plus the ISCO edge). */
   overlayRings: boolean;
   /** Overlay: the analytic critical curve (shadow edge, b = 3√3 M). */
@@ -180,6 +198,7 @@ export const PARAM_LIMITS = {
   diskOuterRadius: [10, 40],
   rotationSpeed: [0, 4],
   turbulence: [0, 1.5],
+  spin: [-SPIN_LIMIT, SPIN_LIMIT],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const TIME_SCALES: readonly number[] = [0.25, 0.5, 1, 2, 4];
@@ -212,6 +231,7 @@ export function createDefaultParams(): SimulationParams {
     doppler: DOPPLER_DEFAULT,
     glow: GLOW_DEFAULT,
     diskOuterRadius: DISK_OUTER_RADIUS,
+    spin: 0,
     overlayRings: false,
     overlayCritical: false,
     hotSpots: true,
@@ -339,16 +359,29 @@ export const PHYSICS_MODES: Record<PhysicsModeId, PhysicsModeInfo> = {
     badge: 'KERR · GEODESIC',
     title: 'Kerr null geodesics (Milestone 06)',
     milestone: 6,
-    available: false,
-    validation: 'none',
-    summary: 'Rotating black hole with frame dragging. Only labelled Kerr once validated against published results.',
-    computed: [],
-    notComputed: [],
+    available: true,
+    validation: 'partial',
+    summary:
+      'A spinning black hole. Every pixel follows a light ray backwards through Kerr spacetime using Carter\u2019s constants of motion (RK4 in Mino time, in the variables 1/r and cos θ), starting from the local frame of a zero-angular-momentum observer at the camera. Frame dragging flattens the shadow on the side where the hole turns toward you and moves the inner edge of the disk inward (prograde spin) or outward (retrograde).',
+    computed: [
+      'Kerr null geodesics (non-planar), checked against an independent Hamiltonian integrator in Boyer–Lindquist coordinates and, at a = 0, against the Schwarzschild tracer',
+      'The shadow edge, compared with Bardeen\u2019s analytic curve at finite distance',
+      'ISCO, horizon, ergosphere and photon orbits (closed forms, unit-tested); the disk\u2019s inner edge is the ISCO of the chosen spin',
+      'Page–Thorne thin-disk flux for the chosen spin (energy conservation checked: the disk radiates exactly the binding energy released) and the exact frequency shift g of circular orbits seen by a zero-angular-momentum observer',
+    ],
+    notComputed: [
+      'The disk is still a model: thin, flat, in the equatorial plane, a zero-torque inner edge; no magnetic fields, no plunging region emission, no disk thickness or corona',
+      'Colours and streaks are artistic in the default Emerald scheme; turbulence and hot spots are procedural. Doppler beaming is damped by default (exponent 0.3)',
+      'Stars are lensed in position only (no magnification); no light-travel delay',
+      'Spin is limited to |a| \u2264 0.998 M (Thorne 1974: accretion cannot spin a hole up further)',
+    ],
   },
 };
 
-export function physicsModeFor(lensing: boolean): PhysicsModeId {
-  return lensing ? 'schwarzschild-geodesic' : 'flat-foundation';
+/** The Kerr tracer at a = 0 is the Schwarzschild solution, so a non-rotating hole keeps its Schwarzschild label. */
+export function physicsModeFor(lensing: boolean, spin = 0): PhysicsModeId {
+  if (!lensing) return 'flat-foundation';
+  return Math.abs(spin) < 5e-4 ? 'schwarzschild-geodesic' : 'kerr-geodesic';
 }
 
 export const ACTIVE_PHYSICS_MODE: PhysicsModeId = physicsModeFor(true);

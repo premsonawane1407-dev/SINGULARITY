@@ -36,6 +36,7 @@ export interface SimulationStoreState {
   setDoppler: (value: number) => void;
   setGlow: (value: number) => void;
   setDiskOuterRadius: (value: number) => void;
+  setSpin: (value: number) => void;
   setDiskProfile: (profile: DiskProfileId) => void;
   setTurbulence: (value: number) => void;
   setImageOrder: (order: ImageOrderId) => void;
@@ -75,13 +76,18 @@ export const simulationStore = createStore<SimulationStoreState>()((set) => ({
   setQuality: (quality) => set((s) => ({ params: { ...s.params, quality } })),
   setExposure: (exposure) => set((s) => ({ params: { ...s.params, exposure: clampValue(exposure, ...PARAM_LIMITS.exposure) } })),
   setStarfield: (starfield) => set((s) => ({ params: { ...s.params, starfield } })),
-  setLensing: (lensing) => set((s) => ({ params: { ...s.params, lensing }, physicsMode: physicsModeFor(lensing) })),
+  setLensing: (lensing) => set((s) => ({ params: { ...s.params, lensing }, physicsMode: physicsModeFor(lensing, s.params.spin) })),
   setDisk: (disk) => set((s) => ({ params: { ...s.params, disk } })),
   setDiskBrightness: (v) => set((s) => ({ params: { ...s.params, diskBrightness: clampValue(v, ...PARAM_LIMITS.diskBrightness) } })),
   setDiskTemperature: (v) => set((s) => ({ params: { ...s.params, diskTemperature: clampValue(v, ...PARAM_LIMITS.diskTemperature) } })),
   setDoppler: (v) => set((s) => ({ params: { ...s.params, doppler: clampValue(v, ...PARAM_LIMITS.doppler) } })),
   setGlow: (v) => set((s) => ({ params: { ...s.params, glow: clampValue(v, ...PARAM_LIMITS.glow) } })),
   setDiskOuterRadius: (v) => set((s) => ({ params: { ...s.params, diskOuterRadius: clampValue(v, ...PARAM_LIMITS.diskOuterRadius) } })),
+  setSpin: (v) =>
+    set((s) => {
+      const spin = Number.isFinite(v) ? clampValue(Math.round(v * 1000) / 1000, ...PARAM_LIMITS.spin) : 0; // thousandths: what a share link and the readout carry
+      return { params: { ...s.params, spin }, physicsMode: physicsModeFor(s.params.lensing, spin) };
+    }),
   setDiskProfile: (diskProfile) => set((s) => (isDiskProfileId(diskProfile) ? { params: { ...s.params, diskProfile } } : s)),
   setTurbulence: (v) => set((s) => ({ params: { ...s.params, turbulence: clampValue(v, ...PARAM_LIMITS.turbulence) } })),
   setImageOrder: (imageOrder) => set((s) => (isImageOrderId(imageOrder) ? { params: { ...s.params, imageOrder } } : s)),
@@ -102,16 +108,17 @@ export const simulationStore = createStore<SimulationStoreState>()((set) => ({
       p.diskOuterRadius = clampValue(p.diskOuterRadius, ...PARAM_LIMITS.diskOuterRadius);
       p.rotationSpeed = clampValue(p.rotationSpeed, ...PARAM_LIMITS.rotationSpeed);
       p.turbulence = clampValue(p.turbulence, ...PARAM_LIMITS.turbulence);
+      p.spin = Number.isFinite(p.spin) ? clampValue(p.spin, ...PARAM_LIMITS.spin) : 0;
       if (!isDiskProfileId(p.diskProfile)) p.diskProfile = s.params.diskProfile;
       if (!isImageOrderId(p.imageOrder)) p.imageOrder = s.params.imageOrder;
       if (!isColorSchemeId(p.colorScheme)) p.colorScheme = s.params.colorScheme;
-      return { params: p, physicsMode: physicsModeFor(p.lensing) };
+      return { params: p, physicsMode: physicsModeFor(p.lensing, p.spin) };
     }),
   resetVisuals: () =>
     set((s) => {
       const d = createDefaultParams();
       const params = { ...d, paused: s.params.paused, timeScale: s.params.timeScale, autoOrbit: s.params.autoOrbit, reducedMotion: s.params.reducedMotion };
-      return { params, physicsMode: physicsModeFor(params.lensing) };
+      return { params, physicsMode: physicsModeFor(params.lensing, params.spin) };
     }),
   setAutoOrbit: (autoOrbit) => set((s) => ({ params: { ...s.params, autoOrbit } })),
   setPaused: (paused) => set((s) => ({ params: { ...s.params, paused } })),

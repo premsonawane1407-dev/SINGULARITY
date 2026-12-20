@@ -1,3 +1,4 @@
+import { circularOrbitOmega } from '../calculations/Kerr';
 import { describe, expect, it } from 'vitest';
 import {
   DISK_PROFILE_PEAK,
@@ -129,5 +130,24 @@ describe('orbital period', () => {
     expect(orbitalPeriodSeconds(6, 2e6) / orbitalPeriodSeconds(6, 1e6)).toBeCloseTo(2, 12);
     expect(orbitalPeriodSeconds(6, 10) * 1000).toBeGreaterThan(4);
     expect(orbitalPeriodSeconds(6, 10) * 1000).toBeLessThan(5);
+  });
+});
+
+describe('orbital angular velocity of a spinning hole', () => {
+  it('equals the Kerr circular-orbit value 1/(r^(3/2) + a), which is the Schwarzschild r^(-3/2) at a = 0', () => {
+    expect(orbitalAngularVelocity(12)).toBeCloseTo(Math.pow(12, -1.5), 14);
+    for (const a of [-0.998, -0.5, 0.3, 0.9, 0.998]) {
+      for (const r of [3, 6, 10, 30]) {
+        if (a < 0 && r < 9) continue;
+        expect(orbitalAngularVelocity(r, a)).toBeCloseTo(circularOrbitOmega(r, a), 14);
+      }
+    }
+  });
+
+  it('the period is 2π (r^(3/2) + a) GM/c³: at the same Boyer–Lindquist radius prograde gas takes slightly longer, retrograde gas less', () => {
+    const t0 = orbitalPeriodSeconds(10, 10);
+    expect(orbitalPeriodSeconds(10, 10, 0.9)).toBeGreaterThan(t0);
+    expect(orbitalPeriodSeconds(10, 10, -0.9)).toBeLessThan(t0);
+    expect(orbitalPeriodSeconds(10, 10, 0.9) / t0).toBeCloseTo((Math.pow(10, 1.5) + 0.9) / Math.pow(10, 1.5), 12);
   });
 });

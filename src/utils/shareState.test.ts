@@ -30,6 +30,7 @@ function sharedFrom(p: SimulationParams): SharedParams {
     rotationSpeed: p.rotationSpeed,
     diskProfile: p.diskProfile,
     turbulence: p.turbulence,
+    spin: p.spin,
     imageOrder: p.imageOrder,
     colorScheme: p.colorScheme,
   };

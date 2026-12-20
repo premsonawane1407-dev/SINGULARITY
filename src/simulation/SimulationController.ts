@@ -1,12 +1,10 @@
 import { CameraController } from '../camera/CameraController';
 import { getPreset, type CameraPresetId } from '../camera/CameraPresets';
 import type { OrbitState } from '../camera/orbitMath';
-import { shadowAngularRadius } from '../physics/calculations/PhotonSphere';
-import { ISCO_RADIUS } from '../physics/calculations/ISCO';
-import { RAY_SETTINGS } from '../physics/geodesics/schwarzschildRay';
+import { KERR_RAY_SETTINGS } from '../physics/geodesics/kerrRay';
 import { DISK_PROFILE_PEAK } from '../physics/disk/thinDisk';
 import { HOT_SPOTS, HOT_SPOT_TEMPERATURE_BOOST } from '../physics/disk/hotSpots';
-import { buildFluxTable, FLUX_TABLE_R_MAX, RELATIVISTIC_BRIGHTNESS_GAIN } from '../physics/disk/novikovThorne';
+import { KerrFrameData, KERR_FLUX_TABLE_R_MAX, KERR_FLUX_TABLE_SIZE, SHADOW_TABLE_SIZE } from './kerrFrameData';
 import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 import { simulationStore } from '../stores/simulationStore';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
@@ -31,15 +29,23 @@ const SHADER_MAX_STEPS = 512;
 
 /** The numbers the GLSL integrator shares with the CPU reference (single source of truth: the physics layer). */
 const SHADER_CONSTANTS: ShaderConstants = {
-  dphiMax: RAY_SETTINGS.dphiMax,
-  stepFraction: RAY_SETTINGS.stepFraction,
-  uExit: RAY_SETTINGS.uExit,
-  uHorizon: RAY_SETTINGS.uHorizon,
+  angleStep: KERR_RAY_SETTINGS.angleStep,
+  radialFraction: KERR_RAY_SETTINGS.radialFraction,
+  uExit: 1 / KERR_RAY_SETTINGS.rExit,
+  horizonMargin: KERR_RAY_SETTINGS.horizonMargin,
+  radialFloor: KERR_RAY_SETTINGS.radialFloor,
+  floorOneMinusMu2: KERR_RAY_SETTINGS.floorOneMinusMu2,
+  floorLambda: KERR_RAY_SETTINGS.floorLambda,
+  poleApproach: KERR_RAY_SETTINGS.poleApproach,
+  azimuthStep: KERR_RAY_SETTINGS.azimuthStep,
+  floorSpeed: KERR_RAY_SETTINGS.floorSpeed,
+  windingSupersample: KERR_RAY_SETTINGS.windingSupersample,
+  shadowTableSize: SHADOW_TABLE_SIZE,
   diskPeak: DISK_PROFILE_PEAK,
   maxSteps: SHADER_MAX_STEPS,
   hotSpots: HOT_SPOTS.map((s) => [s.radius, s.azimuth0, s.arcSigma, s.radialSigma] as const),
-  fluxTable: buildFluxTable(),
-  fluxTableRMax: FLUX_TABLE_R_MAX,
+  fluxTableSize: KERR_FLUX_TABLE_SIZE,
+  fluxTableRMax: KERR_FLUX_TABLE_R_MAX,
 };
 
 /**
@@ -59,6 +65,7 @@ export class SimulationController {
   private readonly store: Store;
   private readonly resizeObserver: ResizeObserver;
   private readonly unsubscribe: () => void;
+  private readonly kerr = new KerrFrameData();
 
   private raf = 0;
   private running = false;
@@ -213,11 +220,11 @@ export class SimulationController {
 
   /**
    * Diagnostics (tests): draw the frame in a data-encoding debug mode straight to the canvas and read back
-   * pixels. Mode 2 encodes the deflection angle, mode 3 the radius of the first disk-annulus hit.
+   * pixels. Mode 2 encodes the deflection angle, mode 3 the radius of the first disk-annulus hit, mode 4 the disk flux F/F_max there, mode 5 its azimuth.
    * The next normal frame restores the picture.
    */
   sampleDebug(
-    mode: 2 | 3,
+    mode: 2 | 3 | 4 | 5,
     points: ReadonlyArray<{ x: number; y: number }>,
   ): { pixels: number[][]; width: number; height: number; camera: OrbitState; fovY: number } {
     const frame = this.buildFrame();
@@ -309,16 +316,21 @@ export class SimulationController {
   private buildFrame(): FrameInputs {
     const { params } = this.store.getState();
     const cam = this.camera.state;
+    const disk = this.kerr.diskFor(params.spin);
+    const shadow = this.kerr.shadowFor(cam, params.spin);
     return {
       camera: cam,
       fovY: (FOV_Y_DEGREES * Math.PI) / 180,
-      shadowAngle: shadowAngularRadius(cam.distance),
+      shadowAngle: shadow.mean,
+      spin: params.spin,
+      shadowTable: shadow.table,
+      fluxTable: disk.fluxTable,
       starfield: params.starfield,
       lensing: params.lensing,
       maxSteps: Math.min(SHADER_MAX_STEPS, QUALITY_BUDGETS[params.quality].maxSteps),
       disk: {
         enabled: params.disk,
-        innerRadius: ISCO_RADIUS,
+        innerRadius: disk.isco,
         outerRadius: params.diskOuterRadius,
         temperature: params.diskTemperature,
         brightness: params.diskBrightness,
@@ -326,8 +338,9 @@ export class SimulationController {
         spin: DISK_VISUAL_SPIN * params.rotationSpeed,
         hotSpots: params.hotSpots,
         hotSpotBoost: HOT_SPOT_TEMPERATURE_BOOST,
+        hotSpotList: disk.hotSpots,
         profileMode: DISK_PROFILES[params.diskProfile].mode,
-        profileGain: params.diskProfile === 'novikov-thorne' ? RELATIVISTIC_BRIGHTNESS_GAIN : 1,
+        profileGain: params.diskProfile === 'novikov-thorne' ? disk.gain : 1,
         turbulence: params.turbulence,
         imageMode: IMAGE_ORDERS[params.imageOrder].mode,
         colorScheme: params.colorScheme,

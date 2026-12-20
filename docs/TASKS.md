@@ -11,7 +11,7 @@
 | 03 | Schwarzschild physics (null geodesics, lensing, validation V-05…V-09) | **Completed — awaiting your review** | Approach C is in use; physics mode is `partly validated` (the disk look is a model). Items in §2b |
 | 04 | Interactive observatory (orbit/zoom/pan, presets, parameter controls, time controls — **master roadmap wording**) | **Completed — awaiting your review** | Most of it already existed from 01–03; what was missing is added (overlays, disk size, shareable links, image export, reset, hotkeys). Items in §2c. _Earlier wording "annotations, overlays, shareable state" was my own label; annotations belong to Milestone 08 (see P-13)._ |
 | 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | **Completed — awaiting your review** | Relativistic disk profile, inspectable higher-order images with a numerical check, turbulence that no longer winds into rings. Redshift/Doppler were already exact (M03–M04). Items in §2e; what was *not* done is listed there |
-| 06 | Kerr | Not started | Only after a validated Schwarzschild |
+| 06 | Kerr | **Completed — awaiting your review** | Spinning hole: Carter-constant ray tracer (GPU and an independent float64 twin), ZAMO observer, Bardeen shadow, Page–Thorne disk with the true ISCO and redshift, spin slider and presets. Items in §2f; what was *not* done is listed there. Replaces the integrator of Milestone 03 (P-22) |
 | 07 | Experiments (test particles, tidal forces, orbits) | Not started | |
 | 08 | Cinematic mode | Not started | |
 | 09 | Optimisation and release | Not started | |
@@ -114,6 +114,26 @@ Scope note (P-19): the roadmap line is "disk physics, redshift/Doppler, higher-o
 
 **Not done (stated honestly):** *Filtering* beyond the existing 5× supersampling of rays near the photon sphere — there is no temporal anti-aliasing, and images of order n ≥ 4 are far below one pixel and only show as a faint ring. A physical turbulence model (MHD) is out of scope; the texture is procedural. The relativistic profile ignores returning radiation and the disk's own light bending. Doppler default (C-08) is still your decision.
 
+## 2f. Milestone 06 — items
+
+Scope note (P-22): the roadmap line is "Kerr". The Schwarzschild tracer (a planar Binet integrator) cannot describe a spinning hole, so it was replaced, not extended: one integrator now serves every spin, and at spin 0 it reproduces the old one (≤ 7·10⁻⁶ rad over 1 074 rays). Spin is in units of M (a/M), range ±0.998 (Thorne limit); **positive = the disk turns the same way as the hole (prograde)**.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 6.01 | **Kerr geodesics**: Carter constant / Mino time, state (1/r, ṙ, cos θ, polar rate, φ), RK4 with step limits for the radial, polar and azimuthal motion; plane crossings by cubic Hermite interpolation; the same algorithm on the GPU (float32) and in float64 on the CPU | **Verified** | `kerrRay.test.ts` (9): vs an independent Hamiltonian integrator (Dormand–Prince, 630 rays) exit direction ≤ 3.3·10⁻⁵ rad, radius ≤ 1.4·10⁻⁶, azimuth ≤ 8·10⁻⁵; step halving 5·10⁻⁶; Carter constants conserved; spin 0 equals the Binet tracer |
+| 6.02 | **Kerr metric functions**: horizons, ergosphere, ISCO, photon orbits, circular-orbit Ω/E/L/uᵗ, efficiency, ZAMO frame, spherical photon orbits | **Verified** | `Kerr.test.ts` (22): known values (a = 0.9: r₊ = 1.436, ISCO = 2.321; a = 0.998: ISCO = 1.237; efficiency 5.7 % → 32 %) and identities |
+| 6.03 | **Observer = ZAMO at the camera** (frame dragging included): local direction → (λ, η, ṙ, polar rate) | **Verified** | `kerrRay.test.ts`; a flipped sign of ω in the observer map fails 4 unit tests and the close-camera browser tests (TESTING.md §4, Mutation checks) |
+| 6.04 | **Shadow edge on Bardeen's curve** (V-13): the GPU's dark edge lies on the analytic curve; the table of the curve also masks the rays that wind too often to finish inside the step budget | **Verified** | `KerrShadow.test.ts` (5); traced capture boundary vs the curve: worst relative deviation 9.4·10⁻⁹ (36 directions); browser: GPU edge vs curve ≤ 0.23 px at spin 0.9 / −0.6 / 0.998; integrator alone: captured beyond the curve ≤ 0.43 px, escaped inside ≤ 0.23 px |
+| 6.05 | **Page–Thorne disk for any spin**: true ISCO as the inner edge, flux table (128 entries, fast cumulative integral), redshift g with the ZAMO observer, equal-luminosity gain, edge fade scaled with the ISCO | **Verified** | `kerrDisk.test.ts` (13): flux vs the published closed form 5·10⁻⁶; luminosity at infinity = 1 − E_isco for a = −0.998 … 0.998; table error 2.3·10⁻⁴ in ln q; browser: flux read back from the GPU = Page–Thorne within 0.95 % (4 spins), innermost lit radius = ISCO for six spins, brighter approaching side for 0 / 0.9 / −0.9 |
+| 6.06 | **Orbital angular velocity Ω = 1/(r^(3/2) + a)** for the noise and the hot spots; hot spots keep their distance from the ISCO (so they are never hidden inside a retrograde hole's inner edge) | **Verified** | `thinDisk.test.ts`, `hotSpots.test.ts`; browser: the innermost visible spot is where the model puts it after 200 s of simulation time, spins 0 / 0.9 / −0.9 |
+| 6.07 | **Spin controls** in the Scene tab: slider (−0.998 … 0.998, step 0.001), presets (−0.9, 0, 0.5, 0.9, 0.998) with notes, hint with the ISCO. Physics-mode badge: *Schwarzschild* at spin 0, *Kerr* otherwise (summary / computed / not-computed texts). Spin is part of share links (`sp`; older links open at spin 0) and of Reset | **Verified** | `shareState.test.ts`, `kerr.spec.ts` (slider, presets, badge, link, clamp `sp=7` → 0.998, reset) |
+| 6.08 | **Info and Physics panels** read the spin: type, r₊, photon orbit, ISCO, ergosphere (or shadow radius), efficiency, orbital period | **Verified** | browser (existing panel tests), `Kerr.test.ts` for the numbers |
+| 6.09 | **Layout change**: *Rendering* (quality, exposure, starfield) moved from the Scene tab to the Tools tab to make room for the spin controls | **Verified** | interface audit: no scroll bars and nothing clipped at 1440×900, 1280×720 and 390×844 |
+| 6.10 | Mirror symmetry: the picture at spin −a is the mirror image of spin +a | **Verified** | `kerr.spec.ts`: 0 px difference at ±0.9, and the picture is not symmetric by itself |
+| 6.11 | **No seam along the spin axis** (found from your screenshot): rays that pass within ~10⁻³ of the axis got a random azimuth in both tracers; fixed (exact sin²θ, pole-approach limit, |λ| floor). The photon ring no longer has a gap at the top | **Verified** | `kerr.spec.ts` (3 views, 570 rays: azimuth ≤ 0.003°), `kerrRay.test.ts` (fails without the fix); TESTING.md lesson 4l |
+
+**Not done (stated honestly):** spin beyond ±0.998; a thick or tilted disk (the disk is flat and always turns in +φ, a negative spin is a retrograde disk); the hole's own light-travel delay and returning radiation; the sky is lensed in position only (as before); the flat (lensing off) picture uses the mean shadow radius and ignores frame dragging; rays that wind more than ≈ 4 times near the shadow edge are redrawn at 5× sampling but the last ≈ 1 px band outside the edge is approximate (rays that run out of steps are drawn with the sky and masked by the analytic shadow curve, so the *edge* is exact); the Kerr step costs more than the old one (frame times in TESTING.md); still tested on one GPU/driver only.
+
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
 | Ref | Item |
@@ -131,14 +151,14 @@ Scope note (P-19): the roadmap line is "disk physics, redshift/Doppler, higher-o
 
 1. Lensing is real but **stars are lensed in position only** — no magnification or stretching of their images (they are point sources).
 2. The disk is a **model**: relativistic (Novikov–Thorne) thin-disk temperature profile for Schwarzschild, exact frequency shift g, but colours and streaks are artistic; brightness ∝ (g·T)⁴ is not a calibrated spectrum; no thickness, corona, self-irradiation or light-travel delay. Default Doppler beaming is damped (C-08).
-3. Spin is fixed at 0 (Schwarzschild only).
-3a. Rays that exhaust the step budget are drawn black: they belong to ever-thinner higher-order ring images (sub-pixel at the default views; budget 160–448 by quality). Rays within ≈ 1.5 % of the critical curve can flip between captured and escaped under float32 rounding — the test excludes them.
+3. Spin is limited to |a| ≤ 0.998 and the disk is a thin flat model that always turns in +φ (a negative spin is a retrograde disk). Spin 0 is the default and keeps the Schwarzschild badge.
+3a. Rays that exhaust the step budget (160–448 by quality) belong to ever-thinner higher-order ring images, sub-pixel at the default views. They are drawn with the sky in their current direction and the analytic Bardeen shadow table decides the edge, so the edge is exact and only a band ≲ 1.5 px outside it is approximate. Rays within ≈ 1.5 % of the critical curve can flip between captured and escaped under float32 rounding — the tests exclude them.
 3b. Observer must stay outside r = 3 M (camera clamp); the GPU solver is float32 and has only been tested on one GPU/driver.
 4. The sky is procedural, not a measured star map.
 5. The production build emits a source map (4 MB); disable or move it in Milestone 09.
 6. The bundle (≈ 219 kB gzip) is dominated by three.js; no code-splitting yet.
 7. Tested on Chromium (Edge) only.
-8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera and visual settings only — not time, pause, or the physics of future milestones (Kerr spin will need a new field and a version bump).
+8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera, the visual settings and the spin (`sp`) — not time or pause.
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
 12. **Start-up time:** the ray-tracing shader takes ≈ 18 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
 11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.

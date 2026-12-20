@@ -4,16 +4,16 @@ import {
   MASS_MIN_SOLAR,
   MASS_PRESETS,
   PARAM_LIMITS,
-  QUALITY_BUDGETS,
-  QUALITY_ORDER,
+  SPIN_PRESETS,
 } from '../../simulation/SimulationState';
 import { useSimulationStore } from '../../stores/simulationStore';
 import { eventHorizonRadiusMeters } from '../../physics/calculations/EventHorizon';
+import { iscoRadius } from '../../physics/calculations/Kerr';
 import { formatLength, formatMassSolar, logToValue, valueToLog } from '../../utils/format';
 import { BLACKBODY_PEAK_KELVIN } from '../../rendering/colorSchemes';
 import { ColourTab, formatKelvin } from './ColourTab';
 import { ToolsTab } from './ToolsTab';
-import { LockedRow, PanelSection, Segmented, Slider, Tabs, Toggle } from '../controls/Controls';
+import { LockedRow, PanelSection, Slider, Tabs, Toggle } from '../controls/Controls';
 
 type ControlsTab = 'scene' | 'light' | 'colour' | 'tools';
 
@@ -32,9 +32,6 @@ export function ControlsPanel() {
   const [tab, setTab] = useState<ControlsTab>('scene');
   const params = useSimulationStore((s) => s.params);
   const setMass = useSimulationStore((s) => s.setMass);
-  const setQuality = useSimulationStore((s) => s.setQuality);
-  const setExposure = useSimulationStore((s) => s.setExposure);
-  const setStarfield = useSimulationStore((s) => s.setStarfield);
   const setLensing = useSimulationStore((s) => s.setLensing);
   const setDisk = useSimulationStore((s) => s.setDisk);
   const setDiskBrightness = useSimulationStore((s) => s.setDiskBrightness);
@@ -44,6 +41,7 @@ export function ControlsPanel() {
   const setHotSpots = useSimulationStore((s) => s.setHotSpots);
   const setRotationSpeed = useSimulationStore((s) => s.setRotationSpeed);
   const setDiskOuterRadius = useSimulationStore((s) => s.setDiskOuterRadius);
+  const setSpin = useSimulationStore((s) => s.setSpin);
 
   const activePreset = MASS_PRESETS.find((p) => Math.abs(Math.log(p.massSolar / params.massSolar)) < 1e-3);
 
@@ -81,28 +79,28 @@ export function ControlsPanel() {
         </div>
       </PanelSection>
 
-      <PanelSection title="Rendering">
-        <div className="control">
-          <div className="control-head">
-            <span id="quality-label">Quality</span>
-            <span className="control-value">{QUALITY_BUDGETS[params.quality].label}</span>
-          </div>
-          <Segmented
-            label="Quality preset"
-            value={params.quality}
-            onChange={setQuality}
-            options={QUALITY_ORDER.map((q) => ({ value: q, label: QUALITY_BUDGETS[q].label, title: QUALITY_BUDGETS[q].note }))}
-          />
-          <p className="control-hint">{QUALITY_BUDGETS[params.quality].note}. Resolution only; no physics changes.</p>
-        </div>
+      <PanelSection title="Spin">
         <Slider
-          id="ctl-exposure"
-          label="Exposure"
-          position={Math.log(params.exposure / 0.25) / Math.log(4 / 0.25)}
-          onPosition={(p) => setExposure(0.25 * Math.pow(4 / 0.25, p))}
-          valueText={`${params.exposure.toFixed(2)}×`}
+          id="ctl-spin"
+          label="Spin a/M"
+          position={(params.spin - PARAM_LIMITS.spin[0]) / (PARAM_LIMITS.spin[1] - PARAM_LIMITS.spin[0])}
+          onPosition={(p) => setSpin(PARAM_LIMITS.spin[0] + p * (PARAM_LIMITS.spin[1] - PARAM_LIMITS.spin[0]))}
+          valueText={Math.abs(params.spin) < 5e-4 ? '0 · non-rotating' : `${params.spin.toFixed(3)} · ${params.spin > 0 ? 'prograde' : 'retrograde'}`}
+          hint={`Kerr rotation. Disk inner edge (ISCO): ${iscoRadius(params.spin).toFixed(2)} M. Negative: the disk turns against the hole.`}
         />
-        <Toggle id="ctl-starfield" label="Starfield" checked={params.starfield} onChange={setStarfield} />
+        <div className="chips" role="group" aria-label="Spin presets">
+          {SPIN_PRESETS.map((p) => (
+            <button
+              key={p.value}
+              type="button"
+              className={`chip chip-button${Math.abs(params.spin - p.value) < 5e-4 ? ' is-active' : ''}`}
+              title={p.note}
+              onClick={() => setSpin(p.value)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </PanelSection>
 
       <PanelSection title="Disk motion">
@@ -134,7 +132,7 @@ export function ControlsPanel() {
           label="Gravitational lensing"
           checked={params.lensing}
           onChange={setLensing}
-          hint="On: light rays follow Schwarzschild geodesics. Off: straight rays (compare)."
+          hint="On: light rays follow Kerr geodesics (Schwarzschild at spin 0). Off: straight rays (compare)."
         />
         <Toggle id="ctl-disk" label="Accretion disk" checked={params.disk} onChange={setDisk} />
         <Slider
@@ -164,7 +162,7 @@ export function ControlsPanel() {
           position={(params.diskOuterRadius - PARAM_LIMITS.diskOuterRadius[0]) / (PARAM_LIMITS.diskOuterRadius[1] - PARAM_LIMITS.diskOuterRadius[0])}
           onPosition={(p) => setDiskOuterRadius(PARAM_LIMITS.diskOuterRadius[0] + p * (PARAM_LIMITS.diskOuterRadius[1] - PARAM_LIMITS.diskOuterRadius[0]))}
           valueText={`outer edge ${params.diskOuterRadius.toFixed(0)} M`}
-          hint="Outer radius of the disk — a model choice. The inner edge is the ISCO (6 M)."
+          hint={`Outer radius of the disk — a model choice. The inner edge is the ISCO (${iscoRadius(params.spin).toFixed(2)} M).`}
           disabled={!params.disk}
         />
         <Slider
@@ -188,7 +186,7 @@ export function ControlsPanel() {
 
       <PanelSection title="Coming next">
         <ul className="locked-list" aria-label="Controls that arrive in later milestones">
-          <LockedRow label="Spin a/M" milestone={6} hint="Kerr rotation — fixed at 0 until a validated Kerr solver exists" />
+          <LockedRow label="Experiments" milestone={7} hint="Test particles: drop matter and light into the hole and follow their orbits" />
         </ul>
       </PanelSection>
       </>

@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { viewRayDirection } from '../../src/camera/viewRay';
-import { CRITICAL_IMPACT_PARAMETER } from '../../src/physics/calculations/PhotonSphere';
-import { RAY_SETTINGS, traceRay } from '../../src/physics/geodesics/schwarzschildRay';
+import { iscoRadius } from '../../src/physics/calculations/Kerr';
+import { KERR_RAY_SETTINGS, traceKerrRay } from '../../src/physics/geodesics/kerrRay';
 import { orbitPosition } from '../../src/camera/orbitMath';
+import { QUALITY_BUDGETS } from '../../src/simulation/SimulationState';
 import { collectErrors, countLit, openObservatory, sampleRegion, setParams, settleCamera, stopAutoOrbit, telemetry } from './helpers';
 
 /** Milestones 02–03: ray-traced Schwarzschild lensing, accretion disk, photon ring, glow. */
@@ -192,77 +193,97 @@ test.describe('GPU ↔ CPU validation of the integrator (V-06, V-10)', () => {
   /** Decode the 16-bit value written by the shader's debug modes: R·255 + G, scaled by 1/255. */
   const decode = (px: number[]) => ((px[0] ?? 0) + (px[1] ?? 0) / 255) / 255;
 
-  test('per-pixel deflection angle, capture/escape and first disk-hit radius agree with the float64 reference', async ({ page }) => {
-    await prepare(page, { starfield: false });
-    await page.evaluate(() => {
-      window.__SINGULARITY__!.controller.setCameraState({ distance: 45, polar: 1.25, azimuth: 0.7, shiftX: 0, shiftY: 0 });
-    });
-    await settleCamera(page);
+  // The GPU integrator is compared, pixel by pixel, with the float64 CPU tracer of the same algorithm (kerrRay.ts) for a
+  // non-rotating hole and for three spins (prograde, retrograde, near-extremal). Rays that wind around the photon
+  // region amplify float32 rounding by e^π per half turn, so rays with a large swept angle are not compared.
+  // The close cameras (≈ 10 M, with the hole panned off to one side so that the picture shows sky) are where the frame
+  // dragging at the observer (ZAMO velocity, ω ϖ ≈ 2a/r²) is large enough to matter.
+  const cases = [
+    { spin: 0, distance: 45, shiftX: 0 },
+    { spin: 0.9, distance: 45, shiftX: 0 },
+    { spin: -0.6, distance: 45, shiftX: 0 },
+    { spin: 0.998, distance: 45, shiftX: 0 },
+    { spin: 0.9, distance: 9, shiftX: 6 },
+    { spin: -0.9, distance: 9, shiftX: 6 },
+  ];
+  for (const { spin, distance, shiftX } of cases) {
+    test(`per-pixel deflection, capture/escape, first disk-hit radius and azimuth agree with the float64 Kerr tracer (spin ${spin}, camera at ${distance} M)`, async ({ page }) => {
+      await prepare(page, { starfield: false, spin });
+      await page.evaluate(({ d, sx }) => {
+        window.__SINGULARITY__!.controller.setCameraState({ distance: d, polar: 1.25, azimuth: 0.7, shiftX: sx, shiftY: 0 });
+      }, { d: distance, sx: shiftX });
+      await settleCamera(page);
 
-    const { width, height } = await telemetry(page);
-    const points: Array<{ x: number; y: number }> = [];
-    for (let y = 12; y < height; y += 24) for (let x = 12; x < width; x += 24) points.push({ x, y });
+      const { width, height } = await telemetry(page);
+      const points: Array<{ x: number; y: number }> = [];
+      for (let y = 12; y < height; y += 24) for (let x = 12; x < width; x += 24) points.push({ x, y });
 
-    const defl = await page.evaluate((pts) => window.__SINGULARITY__!.controller.sampleDebug(2, pts), points);
-    const hits = await page.evaluate((pts) => window.__SINGULARITY__!.controller.sampleDebug(3, pts), points);
+      const defl = await page.evaluate((pts) => window.__SINGULARITY__!.controller.sampleDebug(2, pts), points);
+      const hits = await page.evaluate((pts) => window.__SINGULARITY__!.controller.sampleDebug(3, pts), points);
+      const azimuths = await page.evaluate((pts) => window.__SINGULARITY__!.controller.sampleDebug(5, pts), points);
 
-    const camera = defl.camera;
-    const camPos = orbitPosition(camera);
-    const inputs = { width: defl.width, height: defl.height, tanHalfFov: Math.tan(defl.fovY / 2), camera };
-    const maxSteps = 224; // 'medium' quality, the page default
+      const camera = defl.camera;
+      const camPos = orbitPosition(camera);
+      const inputs = { width: defl.width, height: defl.height, tanHalfFov: Math.tan(defl.fovY / 2), camera };
+      const maxSteps = QUALITY_BUDGETS.medium.maxSteps; // 'medium' quality, the page default
+      const isco = iscoRadius(spin);
 
-    let comparedDeflection = 0;
-    let comparedRadius = 0;
-    let worstDeflection = 0;
-    let worstRadius = 0;
-    let statusMismatch = 0;
-    let skippedNearCritical = 0;
+      let comparedDeflection = 0;
+      let comparedRadius = 0;
+      let worstDeflection = 0;
+      let worstRadius = 0;
+      let worstAzimuth = 0;
+      let statusMismatch = 0;
+      let skippedWinding = 0;
 
-    points.forEach((p, k) => {
-      const dir = viewRayDirection(p.x, p.y, inputs);
-      const cpu = traceRay({ camPos, dir, diskInner: 6, diskOuter: 30, maxSteps });
-      const ratio = cpu.impactParameter / CRITICAL_IMPACT_PARAMETER;
-      const g = defl.pixels[k]!;
-      const gpuStatus = (g[2] ?? 0) > 200 ? 'escaped' : (g[2] ?? 0) < 50 ? 'captured' : 'unresolved';
+      points.forEach((p, k) => {
+        const dir = viewRayDirection(p.x, p.y, inputs);
+        const cpu = traceKerrRay({ camPos, dir, spin, diskInner: isco, diskOuter: 30, maxSteps });
+        const g = defl.pixels[k]!;
+        const gpuStatus = (g[2] ?? 0) > 200 ? 'escaped' : (g[2] ?? 0) < 50 ? 'captured' : 'unresolved';
 
-      // Rays within 1.5 % of the critical curve flip between captured/escaped under float32 rounding (e^π amplification per half turn).
-      if (Math.abs(ratio - 1) < 0.015) {
-        skippedNearCritical += 1;
-        return;
-      }
-      if (cpu.status !== gpuStatus) statusMismatch += 1;
-
-      if (cpu.status === 'escaped' && gpuStatus === 'escaped' && ratio > 1.05) {
-        const diff = Math.abs(decode(g) * Math.PI - cpu.deflection!);
-        worstDeflection = Math.max(worstDeflection, diff);
-        comparedDeflection += 1;
-      }
-
-      // First crossing of the disk annulus: skip pixels with a crossing near an annulus edge (in/out flips there).
-      const nearEdge = cpu.crossings.some((c) => Math.abs(c.radius - 6) < 0.2 || Math.abs(c.radius - 30) < 0.2);
-      if (!nearEdge && ratio > 1.05) {
-        const firstCpu = cpu.crossings.find((c) => c.inDisk);
-        const h = hits.pixels[k]!;
-        const gpuHit = (h[2] ?? 0) > 200;
-        expect(gpuHit, `disk-hit flag at pixel ${p.x},${p.y}`).toBe(firstCpu !== undefined);
-        if (firstCpu && gpuHit) {
-          const gpuRadius = decode(h) * 128;
-          worstRadius = Math.max(worstRadius, Math.abs(gpuRadius - firstCpu.radius));
-          comparedRadius += 1;
+        if (cpu.winding > 3.5) {
+          skippedWinding += 1;
+          return;
         }
-      }
-    });
+        if (cpu.status !== gpuStatus) statusMismatch += 1;
 
-    console.log(
-      `${points.length} pixels; deflection compared ${comparedDeflection} (worst ${worstDeflection.toExponential(2)} rad), ` +
-        `disk radius compared ${comparedRadius} (worst ${worstRadius.toExponential(2)} M), status mismatches ${statusMismatch}, skipped near critical ${skippedNearCritical}`,
-    );
-    expect(comparedDeflection).toBeGreaterThan(40);
-    expect(comparedRadius).toBeGreaterThan(40);
-    expect(statusMismatch).toBe(0);
-    expect(worstDeflection).toBeLessThan(2e-3);
-    expect(worstRadius).toBeLessThan(0.05);
-  });
+        if (cpu.status === 'escaped' && gpuStatus === 'escaped') {
+          const diff = Math.abs(decode(g) * Math.PI - cpu.deflection!);
+          worstDeflection = Math.max(worstDeflection, diff);
+          comparedDeflection += 1;
+        }
+
+        // First crossing of the disk annulus: skip pixels with a crossing near an annulus edge (in/out flips there).
+        const nearEdge = cpu.crossings.some((c) => Math.abs(c.radius - isco) < 0.2 * Math.max(1, isco / 6) || Math.abs(c.radius - 30) < 0.2);
+        if (!nearEdge) {
+          const firstCpu = cpu.crossings.find((c) => c.inDisk);
+          const h = hits.pixels[k]!;
+          const gpuHit = (h[2] ?? 0) > 200;
+          expect(gpuHit, `disk-hit flag at pixel ${p.x},${p.y}`).toBe(firstCpu !== undefined);
+          if (firstCpu && gpuHit) {
+            const gpuRadius = decode(h) * 128;
+            worstRadius = Math.max(worstRadius, Math.abs(gpuRadius - firstCpu.radius));
+            const gpuAzimuth = decode(azimuths.pixels[k]!) * 2 * Math.PI; // fraction of a turn → radians, wrapped to [0, 2π)
+            const dAz = Math.abs(((gpuAzimuth - firstCpu.azimuth + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+            worstAzimuth = Math.max(worstAzimuth, dAz);
+            comparedRadius += 1;
+          }
+        }
+      });
+
+      console.log(
+        `spin ${spin}: ${points.length} pixels; deflection compared ${comparedDeflection} (worst ${worstDeflection.toExponential(2)} rad), ` +
+          `disk radius compared ${comparedRadius} (worst ${worstRadius.toExponential(2)} M, azimuth ${worstAzimuth.toExponential(2)} rad), status mismatches ${statusMismatch}, skipped (winding) ${skippedWinding}`,
+      );
+      expect(comparedDeflection).toBeGreaterThan(40);
+      expect(comparedRadius).toBeGreaterThan(shiftX > 0 ? 20 : 40);
+      expect(statusMismatch).toBe(0);
+      expect(worstDeflection).toBeLessThan(2e-3);
+      expect(worstRadius).toBeLessThan(0.05);
+      expect(worstAzimuth).toBeLessThan(5e-3);
+    });
+  }
 
   test('the GPU uses the same integration constants as the CPU reference', async ({ page }) => {
     await openObservatory(page);
@@ -270,9 +291,16 @@ test.describe('GPU ↔ CPU validation of the integrator (V-06, V-10)', () => {
       const c = window.__SINGULARITY__!.controller as unknown as { renderer: { bhScene: { material: { defines: Record<string, string> } } } };
       return c.renderer.bhScene.material.defines;
     });
-    expect(Number(defines['DPHI_MAX'])).toBe(RAY_SETTINGS.dphiMax);
-    expect(Number(defines['STEP_FRACTION'])).toBe(RAY_SETTINGS.stepFraction);
-    expect(Number(defines['U_EXIT'])).toBe(RAY_SETTINGS.uExit);
-    expect(Number(defines['U_HORIZON'])).toBe(RAY_SETTINGS.uHorizon);
+    expect(Number(defines['ANGLE_STEP'])).toBe(KERR_RAY_SETTINGS.angleStep);
+    expect(Number(defines['RADIAL_FRACTION'])).toBe(KERR_RAY_SETTINGS.radialFraction);
+    expect(Number(defines['U_EXIT'])).toBe(1 / KERR_RAY_SETTINGS.rExit);
+    expect(Number(defines['HORIZON_MARGIN'])).toBe(KERR_RAY_SETTINGS.horizonMargin);
+    expect(Number(defines['RADIAL_FLOOR'])).toBe(KERR_RAY_SETTINGS.radialFloor);
+    expect(Number(defines['FLOOR_MU'])).toBe(KERR_RAY_SETTINGS.floorOneMinusMu2);
+    expect(Number(defines['FLOOR_LAMBDA'])).toBe(KERR_RAY_SETTINGS.floorLambda);
+    expect(Number(defines['POLE_APPROACH'])).toBe(KERR_RAY_SETTINGS.poleApproach);
+    expect(Number(defines['AZIMUTH_STEP'])).toBe(KERR_RAY_SETTINGS.azimuthStep);
+    expect(Number(defines['FLOOR_SPEED'])).toBe(KERR_RAY_SETTINGS.floorSpeed);
+    expect(Number(defines['WINDING_SUPERSAMPLE'])).toBe(KERR_RAY_SETTINGS.windingSupersample);
   });
 });

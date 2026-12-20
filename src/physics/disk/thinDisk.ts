@@ -37,14 +37,18 @@ import { gravitationalTimeSeconds } from '../calculations/constants';
  */
 export const AZIMUTH_SENSE = -1;
 
-/** Keplerian angular velocity of a circular orbit, radians per unit M. */
-export function orbitalAngularVelocity(r: number): number {
-  return Math.pow(r, -1.5);
+/**
+ * Angular velocity dφ/dt of a circular equatorial orbit, radians per unit M, for a hole of spin a (a = 0 by default).
+ * The gas always moves in the +φ sense; a > 0 means the hole turns the same way (prograde disk), a < 0 the opposite
+ * way (retrograde disk):  Ω = 1 / (r^(3/2) + a).
+ */
+export function orbitalAngularVelocity(r: number, a = 0): number {
+  return 1 / (Math.pow(r, 1.5) + a);
 }
 
-/** Orbital period of a circular orbit at radius r (in M) for a hole of the given mass, seconds of coordinate time: T = 2π r^(3/2) GM/c³. */
-export function orbitalPeriodSeconds(r: number, massSolar: number): number {
-  return (2 * Math.PI * Math.pow(r, 1.5)) * gravitationalTimeSeconds(massSolar);
+/** Orbital period of a circular orbit at radius r (in M) for a hole of the given mass and spin, seconds of coordinate time: T = 2π (r^(3/2) + a) GM/c³. */
+export function orbitalPeriodSeconds(r: number, massSolar: number, a = 0): number {
+  return (2 * Math.PI * (Math.pow(r, 1.5) + a)) * gravitationalTimeSeconds(massSolar);
 }
 
 /**

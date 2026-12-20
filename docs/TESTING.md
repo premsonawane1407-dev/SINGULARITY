@@ -16,7 +16,35 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 05 (2026-12-20)
+## 2. Results at the end of Milestone 06 (2026-12-20)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **221 / 221 passed (16 files)** |
+| `npm run build` | succeeds — JS 885.6 kB (245.5 kB gzip), CSS 15.4 kB |
+| Playwright (Edge, real GPU) | **90 passed, 1 skipped, 0 failed (91 tests, 13.3 min)** — the skipped one is `capture.spec.ts`, which writes review screenshots only when `CAPTURE=1` is set |
+
+New: `Kerr.test.ts` (22), `KerrShadow.test.ts` (5), `kerrDisk.test.ts` (13), `kerrRay.test.ts` (14), extra cases in `thinDisk.test.ts`, `hotSpots.test.ts`, `shareState.test.ts`; browser: `kerr.spec.ts` (new, 10 tests), the GPU↔CPU test in `blackhole.spec.ts` now has six cases (four spins at 45 M and two close cameras) and also compares the azimuth, `rotation.spec.ts` runs its spot-position test at three spins. Shader start-up is still ≈ 20 s on the test GPU.
+
+**Key measurements (Milestone 06).**
+
+| What | Result |
+|---|---|
+| Kerr tracer vs independent Hamiltonian integrator (630 rays) | exit direction ≤ 3.3·10⁻⁵ rad, radius ≤ 1.4·10⁻⁶, azimuth ≤ 8·10⁻⁵ (rays that pass within 0.035 of the axis are outside the reference's reach; see lesson 4n) |
+| Kerr tracer at a = 0 vs the old Binet tracer (1 074 rays) | deflection ≤ 7·10⁻⁶ rad, azimuth ≤ 1.4·10⁻⁶ |
+| Step halving | 5·10⁻⁶ |
+| Traced capture boundary vs Bardeen's curve (V-13) | 9.4·10⁻⁹ relative |
+| GPU dark edge vs Bardeen's curve | ≤ 0.23 px (spins 0.9, −0.6, 0.998: 0.21 / 0.23 / 0.20); integrator alone: captured beyond the curve ≤ 0.43 px, escaped inside ≤ 0.23 px, unresolved band ≤ 0.76 px wide |
+| GPU vs float64 tracer, per pixel (6 cases) | deflection ≤ 4.9·10⁻⁵ rad, disk-hit radius ≤ 1.22·10⁻³ M, azimuth ≤ 5.9·10⁻⁵ rad, 0 capture/escape mismatches |
+| GPU vs float64 tracer along the spin-axis plane (3 views, 570 rays) | azimuth ≤ 0.003°, radius ≤ 1.2·10⁻³ M |
+| Disk flux read back from the GPU vs Page–Thorne (4 spins) | ≤ 0.95 % |
+| Innermost lit radius vs ISCO | six spins: 6.006 / 4.291 / 2.331 / 1.299 / 7.557 / 9.023 M vs 6.000 / 4.233 / 2.321 / 1.237 / 7.555 / 8.994 |
+| Mirror symmetry spin ±0.9 | 0 px difference |
+| Frame time, medium quality (Radeon iGPU, ANGLE/D3D11) | spin 0: 11.1 / 13.9 / 16.7 ms (default / face-on / close-up; M05 baseline 8–15); spin 0.9: 11.9 default, 20.0 close-up; spin 0.998: 12.4 default, 18.6 close-up (±2 ms between runs; the machine is shared) |
+| **Deliberate bugs put into the shader (11), each must be caught** | **all 11 caught** (list in §4, "Mutation checks") |
+
+### Results at the end of Milestone 05 (kept for history, 2026-12-20)
 
 | Suite | Result |
 |---|---|
@@ -85,6 +113,12 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `physics/disk/novikovThorne.test.ts` | 11 | Page–Thorne flux: closed form vs numerical quadrature of the general formula from E, L, Ω (independent route); F(6) = 0 and F ∝ (r−6)²; far-field r⁻³ law with C = 3.976; single maximum at 9.551 M; **energy conservation 4π∫rEF dr = 5.72 %**; relative temperature in [0, 1]; the table reproduces F to 0.3 % and T to 0.1 %; brightness-matching gain |
 | `physics/geodesics/imageOrders.test.ts` | 3 | Higher-order images: one band per order n = 1…5, nested toward b_c; band widths shrink by e^−π (1 % for n ≥ 4); band edges map into the annulus |
 | `physics/disk/thinDisk.test.ts` | 13 | Temperature profile peak at 49/36 r_in found by golden-section search (V-11), normalisation, r^(−3/4) tail; Ω = r^(−3/2); frequency shift g: limits, sign of the Doppler term, special-relativistic cross-check at r = 400 M. |
+| `physics/calculations/Kerr.test.ts` | 22 | Horizons, ergosphere, ISCO (6 / 4.233 / 2.321 / 1.237 / 1 M; 9 M retrograde), equatorial photon orbits, circular-orbit Ω/E/L/uᵗ, efficiency 5.7 % → 32 %, ZAMO frame, Carter potentials (r- and u-forms agree), spherical photon orbits (V-12) |
+| `physics/calculations/KerrShadow.test.ts` | 5 | Bardeen curve: spin 0 gives the circle of radius 3√3, the curve is closed and symmetric, picture-plane table matches the points (V-13) |
+| `physics/disk/kerrDisk.test.ts` | 13 | Page–Thorne flux for Kerr: numerical quadrature vs the published closed form (5·10⁻⁶), F(r_isco) = 0, **luminosity at infinity = 1 − E_isco** for a = −0.998 … 0.998, fast table vs per-node reference (2.3·10⁻⁴ in ln q), g-factor limits and asymmetry, equal-luminosity gain |
+| `physics/geodesics/kerrRay.test.ts` | 14 | Observer map (tetrad, E_loc, λ, η: ṙ² = R, μ̇² = Θ); spin 0 vs Binet; **vs independent Hamiltonian integrator (V-14)**; conservation along the path; step halving; equatorial ray / axis handled; **rays near the spin axis (strip of 14 pixels × 3 rows × 2 spins vs a ten-times-finer integration; the same test must fail without the pole-approach limiter; a ray with λ = 0 exactly must not bounce off the axis)** |
+| `physics/disk/hotSpots.test.ts` (+3) | 11 | Rate 1/(r^(3/2) + a), spots follow the ISCO (7 … 25 M at a = 0, never inside the inner edge, never beyond the default disk) |
+| `physics/disk/thinDisk.test.ts` (+2) | 15 | Ω(r; a) equals the Kerr circular-orbit value; period 2π (r^(3/2) + a) |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
 
@@ -199,6 +233,22 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 
 **`capture.spec.ts`** — opt-in screenshots for human review (default, edge-on, face-on, close-up, Physics ×2, Settings, 1280×720, phone width).
 
+**`kerr.spec.ts` — Milestone 06 (10)**
+
+| Test | Asserts |
+|---|---|
+| shadow edge on Bardeen's curve | spins 0.9, −0.6, 0.998: 24 directions each, GPU edge within 0.7 px (measured ≤ 0.23); integrator alone: captured beyond the curve < 0.6 px, escaped inside < 0.6 px, unresolved band < 3 px |
+| mirror symmetry | spin −a is the mirror image of +a (0 px) and the picture is not symmetric by itself |
+| inner edge = ISCO | spins 0, 0.5, 0.9, 0.998, −0.5, −0.998: innermost lit radius within tolerance of the ISCO |
+| approaching side is brighter | spins 0 and ±0.9 |
+| **no seam along the spin axis** (3 views) | GPU first-hit radius and azimuth along a 19-px strip around the axis plane vs the float64 tracer: azimuth < 0.5° (measured 0.003°), radius < 0.05 M, no hit/miss mismatch |
+| flux table | GPU flux at the first hit vs Page–Thorne, 4 spins, < 2 % (measured 0.95 %); peak = 1 |
+| controls | slider, presets, badge, share link `sp`, clamp `sp=7` → 0.998, Reset |
+| frame time | spin 0.9 / 0.998, default and close-up < 40 ms |
+
+**Mutation checks (shader).** Eleven deliberate bugs, each put into the shader alone and run against the named spec; every one must fail:
+S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) · S2 sign of λ in the disk redshift (`kerr.spec`, approaching side) · S3 hot-spot Ω ignoring the spin (`rotation.spec`) · S4 flux-table index mapping (`kerr.spec`, flux) · S5 horizon radius ignoring the spin (`kerr.spec`, inner edge) · S6 frame-dragging term of dφ/dσ removed · S7 shadow-table angle swapped · S8 sign of the azimuthal part of the exit direction · S9 azimuth of the disk crossing mirrored (`blackhole.spec`, azimuth read-back) · S10 sin²θ rebuilt as 1 − μ² (single precision) · S11 no pole-approach limiter (both `kerr.spec`, no seam). **Result: all caught.** Two of them escaped the first versions of the tests (S1 and S9) and led to the close-camera cases and the azimuth read-back (lesson 4k).
+
 ## 5. What is **not** tested (be aware)
 
 - **Visual appearance** is reviewed by eye from the captured screenshots; there is no pixel-diff baseline yet (Milestone 09).
@@ -227,6 +277,11 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 4h. **A metric must see the thing it guards against.** The first winding test measured variation *around* a ring, but shear only makes the pattern finer *radially*; it passed with the bug. Radial structure frequency is what changed (0.225 → 0.715).
 4i. **Overall agreement hides small features.** The lower arc is < 3 % of the frame, so "97 % of pixels agree" held even when every arc pixel was wrong. Recall and precision on the feature's own pixels are required.
 4j. **Compile time is a feature of the code.** Writing the two turbulence layers out twice pushed start-up from 18 s to 30 s; one call site inside a loop restored it. Re-measure start-up after every shader change (the e2e ready-timeout is now 75 s because a cold start can be slower).
+4k. **A test that has never failed is unproven — also for the new tests.** Nine deliberate shader bugs were tried against the first Kerr browser tests: two were not caught. Frame dragging at a camera 45 M away is ≈ 2a/r² ≈ 0.1 %, invisible to a 2·10⁻³ rad tolerance (a close camera at 9 M was added), and the azimuth of the disk crossing was not read back from the GPU at all (debug mode 5 added). A test that cannot see the bug passes with the bug in.
+4l. **Your eyes found what 150 tests did not.** A picture you sent showed a thin vertical seam through the disk and a gap in the photon ring. It lies where the spin axis projects through the camera — rays that pass within ~10⁻³ of the axis, where dφ/dσ = λ/sin²θ is a narrow spike. Two causes: (a) 1 − μ² is useless next to the axis in single precision (μ rounds to 1), (b) a step sized only by the local rate can jump over the spike; **the float64 tracer had the same defect**, so GPU-vs-CPU agreement could not reveal it (it showed a random azimuth in both). The only independent check, the Hamiltonian integrator, refuses rays that close to the axis. What found it: comparing the CPU tracer with itself at ten times finer steps. Fixed with sin²θ = (μ̇² + λ²μ²)/(η + a²μ²) (exact first integral, no cancellation), a limit on how fast a ray may approach the axis, and a floor on |λ|; guarded by the "no seam" browser test and the strip test in `kerrRay.test.ts`, both of which fail without the fix.
+4m. **Sample the pixel centre.** A half-pixel error in my own edge sampler looked like a 2 px physics error until the sampler interpolated between pixel centres.
+4n. **Know what your reference cannot reach.** The Hamiltonian reference works in Boyer–Lindquist coordinates and stops at cos θ > 0.9994, so "agrees with the reference" says nothing about rays within 0.035 of the axis. Convergence against the tracer's own finer steps covers that region; neither is a substitute for the other.
+4o. **A step budget is a physical parameter.** Rays that wind near the photon sphere need > 224 steps (the Kerr integrator ≈ 10 % more than the planar one at a = 0: 247 against ≤ 224 for the face-on ray at the critical curve, 30 M away); with the budget as it was they were painted black next to the shadow edge, and two old tests — "the first lit pixel is the photon ring" (blackhole.spec, observatory.spec) — failed by 5.6 and 7 px because the one-pixel sliver of the n ≥ 2 image at the critical curve was no longer drawn. Medium is now 256 steps (low 160, high 320, ultra 448 unchanged), both tests pass again, and the tests read the budget from the quality table instead of repeating the number. The unresolved rays are now drawn with the sky they currently point to and the analytic Bardeen curve sets the edge (0.23 px instead of 1.4–1.7 px); the rays in the axis plane that also wind cost ≈ 60 more steps with the pole limiter, so the azimuth step was loosened from 0.05 to 0.1 rad (1.4° worst-case azimuth error, 26 % fewer steps) to keep them inside the budget.
 4. **Accessible names matter.** The mode switch is the radio *Physics* (its `title` is only a tooltip); the time multiplier is the radiogroup *Time multiplier* with radios *0.25× … 4×*.
 
 ## 7. Planned additions
@@ -237,6 +292,6 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | 02 | **done:** V-11. **still open:** visual regression snapshots of the first disk image (Milestone 09) |
 | 03 | **done:** V-05 … V-09 and the per-pixel GPU↔CPU test. **still open:** float32 error study at close range (d < 6 M), measuring GPU conservation drift |
 | 05 | g-factor spot checks against an independent strong-field benchmark (V-10, partly done) |
-| 06 | Kerr horizons/ISCO/photon-orbit table (V-12), Bardeen shadow curve (V-13) |
+| 06 | **done:** V-12, V-13, V-14, V-20. **still open:** rays within 10⁻³ of the axis have no independent (non-self) reference; a float32 error study of the tracer at spin 0.998 close to the horizon; the other GPUs/drivers |
 | 07 | timelike-orbit stability, capture/escape thresholds (V-15) |
 | 09 | context-loss test, Firefox (+ Safari if available), performance budgets, accessibility audit, bundle-size guard |

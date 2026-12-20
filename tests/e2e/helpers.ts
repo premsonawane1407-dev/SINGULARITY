@@ -77,6 +77,7 @@ export interface TestParams {
   turbulence?: number;
   diskProfile?: 'novikov-thorne' | 'newtonian';
   imageOrder?: 'all' | 'direct' | 'secondary' | 'ring';
+  spin?: number;
 }
 
 /** Set simulation parameters directly through the store (faster and more precise than driving sliders). */
@@ -100,5 +101,6 @@ export async function setParams(page: Page, params: TestParams): Promise<void> {
     if (p.turbulence !== undefined) st.setTurbulence(p.turbulence);
     if (p.diskProfile !== undefined) st.setDiskProfile(p.diskProfile);
     if (p.imageOrder !== undefined) st.setImageOrder(p.imageOrder);
+    if (p.spin !== undefined) st.setSpin(p.spin);
   }, params);
 }

@@ -61,6 +61,15 @@ Count crossings. n = 0 is the primary image, n = 1 the secondary (the lower arc 
 - The GLSL and the TypeScript reference (`src/physics/geodesics/schwarzschildRay.ts`) share the constants (injected as `#define`s) and are compared pixel by pixel in the browser tests (§ V-06 in the physics specification).
 - The deferred decision *"approximate the photon ring analytically"* was **not needed**: nothing in the picture is an analytic approximation of the ring.
 
+### 3.5 Kerr (Milestone 06, 2026-12-20; decision P-22)
+
+- The planar integrator of §3.4 does not exist for a spinning hole (the orbit is not planar). The shader now integrates the **Carter-constant / Mino-time** system in (1/r, ṙ, cos θ, polar rate, φ) with RK4; the same code runs for every spin, spin 0 included. Its float64 twin is `kerrRay.ts`; an independent Hamiltonian integrator (`kerrHamiltonianReference.ts`) is used only in tests.
+- Step size: the minimum of a radial limit (0.25 · (r − r₊) u² / |u̇|), a polar limit (0.05 / √(η + λ²)), an azimuthal limit (0.1 sin²θ / |λ|; φ̇ = λ/sin²θ is a narrow spike near the axis) and, for a ray heading for the axis, a pole-approach limit (sin²θ may shrink by at most 80 % per step). sin²θ comes from (μ̇² + λ²μ²)/(η + a²μ²), not from 1 − μ². On the way out the last step lands on r = 200 M. Without the last two the rays in the plane of the spin axis and the camera got a random azimuth (a vertical seam; found from a screenshot, TESTING.md lesson 4l).
+- Disk crossings are the sign changes of cos θ between steps; the radius and azimuth are then interpolated (cubic Hermite, four Newton iterations). They are processed at the top of the next iteration so the loop keeps **one** `diskShade` call site and four `kerrRates` call sites (lesson 0b: duplicated call sites make the driver compile for > 30 s; start-up is unchanged at ≈ 20 s).
+- The observer is a ZAMO at the camera; the shadow is Bardeen's curve as a 64-entry table in the picture plane. Rays that wind so often that the step budget ends first (a band ≲ 1.5 px outside the edge, step counts of 255–276 against a budget of 256 at medium quality (224 before the Kerr integrator, which needs ≈ 10 % more steps than the planar one)) are drawn with the sky they currently point to and the table sets the dark edge — measured: the edge is within 0.23 px of the analytic curve; before this rule a budget-dependent black band was 1.4–1.7 px off.
+- Supersampling: `winding = Σ h √(η + λ²)` above 4.3 marks rays that wind a lot (≈ 3 % of the frame at a = 0); they are sampled five times, as before.
+- Cost (medium quality, Radeon iGPU through ANGLE/D3D11, 165 Hz display cap): spin 0 — 11.1 ms default, 13.9 ms face-on, 16.7 ms close-up (Schwarzschild baseline 8–15 ms); spin 0.9 — 11.9 ms default, 20.0 ms close-up; spin 0.998 — 12.4 ms default, 18.6 ms close-up (±2 ms between runs; the pole-approach limit and the larger medium budget cost ≈ 10 % together).
+
 ## 4. Numerical precision on WebGL2 **[estimate, to be measured in M03]**
 
 - WebGL2 / GLSL ES 3.00 `highp float` is 32-bit IEEE-ish (relative error ≈ 6 × 10⁻⁸). No float64 on the GPU in WebGL2.

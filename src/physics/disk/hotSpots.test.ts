@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HOT_SPOTS, HOT_SPOT_COUNT, HOT_SPOT_TEMPERATURE_BOOST, hotSpotAzimuth, hotSpotField } from './hotSpots';
+import { HOT_SPOTS, HOT_SPOT_COUNT, HOT_SPOT_TEMPERATURE_BOOST, hotSpotAzimuth, hotSpotField, hotSpotsFor } from './hotSpots';
+import { iscoRadius } from '../calculations/Kerr';
 import { AZIMUTH_SENSE, orbitalAngularVelocity } from './thinDisk';
 
 const TAU = 2 * Math.PI;
@@ -37,6 +38,16 @@ describe('hot spots', () => {
     const rates = HOT_SPOTS.map((s) => Math.abs(wrap(hotSpotAzimuth(s, 0.1, spin) - hotSpotAzimuth(s, 0, spin))) / 0.1);
     HOT_SPOTS.forEach((s, i) => expect(rates[i]).toBeCloseTo(orbitalAngularVelocity(s.radius) * spin, 10));
     for (let i = 1; i < rates.length; i++) expect(rates[i]!).toBeLessThan(rates[i - 1]!);
+  });
+
+  it('the rate is 1/(r^(3/2) + a) for a spinning hole (slightly slower at a given radius for prograde spin, faster for retrograde), always in the disk\'s sense', () => {
+    const s = HOT_SPOTS[1]!;
+    const rate = (a: number) => wrap(hotSpotAzimuth(s, 0.1, 1, a) - hotSpotAzimuth(s, 0, 1, a)) / 0.1;
+    expect(rate(0)).toBeCloseTo(AZIMUTH_SENSE * Math.pow(s.radius, -1.5), 10);
+    expect(rate(0.9)).toBeCloseTo(AZIMUTH_SENSE / (Math.pow(s.radius, 1.5) + 0.9), 10);
+    expect(Math.abs(rate(0.9))).toBeLessThan(Math.abs(rate(0)));
+    expect(Math.abs(rate(-0.9))).toBeGreaterThan(Math.abs(rate(0)));
+    expect(Math.sign(rate(-0.9))).toBe(AZIMUTH_SENSE);
   });
 
   it('after one full period the spot is back where it started; with spin 0 it never moves', () => {
@@ -79,5 +90,22 @@ describe('hot spots', () => {
     expect(HOT_SPOT_TEMPERATURE_BOOST).toBeCloseTo(0.3, 12);
     expect((1 + HOT_SPOT_TEMPERATURE_BOOST) ** 4).toBeGreaterThan(2.8);
     expect((1 + HOT_SPOT_TEMPERATURE_BOOST) ** 4).toBeLessThan(3);
+  });
+});
+
+describe('hot spots follow the inner edge of the disk', () => {
+  it('for the ISCO of a non-rotating hole they are exactly the original six (7 … 25 M)', () => {
+    expect(hotSpotsFor(6).map((s) => s.radius)).toEqual([7, 9, 11.5, 15, 19.5, 25]);
+    expect(hotSpotsFor(6)).toEqual(HOT_SPOTS);
+  });
+
+  it('for every spin they sit between 1 M and 19 M outside the ISCO: never hidden inside the inner edge, never beyond the default 30 M disk', () => {
+    for (const a of [-0.998, -0.9, -0.5, 0, 0.5, 0.9, 0.998]) {
+      const isco = iscoRadius(a);
+      const spots = hotSpotsFor(isco);
+      expect(spots[0]!.radius - isco).toBeCloseTo(1, 12);
+      expect(spots[spots.length - 1]!.radius, `a = ${a}`).toBeLessThan(30);
+      for (let i = 1; i < spots.length; i++) expect(spots[i]!.radius).toBeGreaterThan(spots[i - 1]!.radius);
+    }
   });
 });

@@ -47,6 +47,7 @@ export type SharedParams = Pick<
   | 'rotationSpeed'
   | 'diskProfile'
   | 'turbulence'
+  | 'spin'
   | 'imageOrder'
   | 'colorScheme'
 >;
@@ -95,6 +96,7 @@ export function encodeShareState(state: SharedState): string {
     ['rs', num(p.rotationSpeed, 4)],
     ['dm', DISK_PROFILES[p.diskProfile].code],
     ['tb', num(p.turbulence, 3)],
+    ['sp', num(p.spin, 4)],
     ['io', IMAGE_ORDERS[p.imageOrder].code],
     ['cs', p.colorScheme],
   ];
@@ -178,6 +180,7 @@ export function decodeShareState(input: string): DecodedShare {
   boolean('hs', (b) => (out.params.hotSpots = b));
   number('rs', (n) => (out.params.rotationSpeed = clamp(n, ...PARAM_LIMITS.rotationSpeed)));
   number('tb', (n) => (out.params.turbulence = clamp(n, ...PARAM_LIMITS.turbulence)));
+  number('sp', (n) => (out.params.spin = clamp(n, ...PARAM_LIMITS.spin)));
   if (map.has('dm')) {
     const id = DISK_PROFILE_ORDER.find((k) => DISK_PROFILES[k].code === map.get('dm'));
     if (id) out.params.diskProfile = id;

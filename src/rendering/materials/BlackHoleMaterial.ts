@@ -4,24 +4,35 @@ import { BLACKBODY_PEAK_KELVIN, RAMP_STOPS } from '../colorSchemes';
 
 /**
  * Numbers the GLSL integrator shares with its CPU reference. They come from the physics layer
- * (RAY_SETTINGS, thinDisk) via the caller, so there is exactly one source of truth and the
+ * (KERR_RAY_SETTINGS, kerrDisk) via the caller, so there is exactly one source of truth and the
  * rendering layer has no physics imports.
  */
 export interface ShaderConstants {
-  /** Largest RK4 step in the swept angle φ, radians. */
-  dphiMax: number;
-  /** A step may change u = 1/r by at most this fraction. */
-  stepFraction: number;
-  /** Outward rays with u below this are extrapolated to infinity. */
+  /** Largest swept angle per step, radians (and largest azimuth change per step). */
+  angleStep: number;
+  /** A step may change r − r₊ by at most this fraction. */
+  radialFraction: number;
+  poleApproach: number;
+  azimuthStep: number;
+  /** Outward rays beyond r = 1/uExit are taken as escaped. */
   uExit: number;
-  /** u at the event horizon (1/2). */
-  uHorizon: number;
+  /** Rays that come within r₊ + this are captured. */
+  horizonMargin: number;
+  radialFloor: number;
+  /** Floors that keep divisions finite. */
+  floorOneMinusMu2: number;
+  floorLambda: number;
+  floorSpeed: number;
+  /** Rays that sweep more than this angle on the sky sphere are sampled five times. */
+  windingSupersample: number;
+  /** Entries of the shadow-edge table (a multiple of 4). */
+  shadowTableSize: number;
   /** Peak of the unnormalised thin-disk temperature profile. */
   diskPeak: number;
   /** Orbiting hot spots as [radius, azimuth at t = 0, arc σ, radial σ] (M, radians). */
   hotSpots: ReadonlyArray<readonly [number, number, number, number]>;
-  /** ln q table of the relativistic disk flux (see physics/disk/novikovThorne.ts), 128 entries. */
-  fluxTable: ArrayLike<number>;
+  /** Entries of the ln q table of the relativistic disk flux (physics/disk/kerrDisk.ts); the values arrive per frame. */
+  fluxTableSize: number;
   /** Radius the flux table ends at, M. */
   fluxTableRMax: number;
   /** Compile-time loop bound; the quality preset chooses the actual budget at run time. */
@@ -38,6 +49,8 @@ export interface BlackHoleUniforms {
   uTanHalfFov: IUniform<number>;
   uShift: IUniform<Vector2>;
   uShadowAngle: IUniform<number>;
+  uSpin: IUniform<number>;
+  uShadowTab: IUniform<Vector4[]>;
   uStarfield: IUniform<number>;
   uDebugMode: IUniform<number>;
   uLensing: IUniform<number>;
@@ -89,14 +102,22 @@ export class BlackHoleMaterial extends ShaderMaterial {
       vertexShader: shaders.blackholeVert,
       fragmentShader: shaders.blackholeFrag,
       defines: {
-        DPHI_MAX: glslFloat(constants.dphiMax),
-        STEP_FRACTION: glslFloat(constants.stepFraction),
+        ANGLE_STEP: glslFloat(constants.angleStep),
+        RADIAL_FRACTION: glslFloat(constants.radialFraction),
+        POLE_APPROACH: glslFloat(constants.poleApproach),
+        AZIMUTH_STEP: glslFloat(constants.azimuthStep),
         U_EXIT: glslFloat(constants.uExit),
-        U_HORIZON: glslFloat(constants.uHorizon),
+        HORIZON_MARGIN: glslFloat(constants.horizonMargin),
+        RADIAL_FLOOR: glslFloat(constants.radialFloor),
+        FLOOR_MU: glslFloat(constants.floorOneMinusMu2),
+        FLOOR_LAMBDA: glslFloat(constants.floorLambda),
+        FLOOR_SPEED: glslFloat(constants.floorSpeed),
+        WINDING_SUPERSAMPLE: glslFloat(constants.windingSupersample),
+        SHADOW_N: String(constants.shadowTableSize),
         DISK_PEAK: glslFloat(constants.diskPeak),
         MAX_STEPS: String(Math.round(constants.maxSteps)),
         HOT_SPOT_COUNT: String(Math.max(1, constants.hotSpots.length)),
-        FLUX_N: String(constants.fluxTable.length),
+        FLUX_N: String(constants.fluxTableSize),
         FLUX_RMAX: glslFloat(constants.fluxTableRMax),
       },
       uniforms: {
@@ -108,11 +129,13 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uTanHalfFov: { value: Math.tan(Math.PI / 8) },
         uShift: { value: new Vector2(0, 0) },
         uShadowAngle: { value: 0.1 },
+        uSpin: { value: 0 },
+        uShadowTab: { value: Array.from({ length: constants.shadowTableSize / 4 }, () => new Vector4(0.1, 0.1, 0.1, 0.1)) },
         uStarfield: { value: 1 },
         uDebugMode: { value: 0 },
         uLensing: { value: 1 },
         uDisk: { value: 1 },
-        uMaxSteps: { value: 224 },
+        uMaxSteps: { value: 256 },
         uDiskRadii: { value: new Vector2(6, 30) },
         uDiskTemp: { value: 1 },
         uDiskBright: { value: 1 },
@@ -123,16 +146,7 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uProfileGain: { value: 1 },
         uTurbulence: { value: 1 },
         uImageSel: { value: 0 },
-        uFluxTab: {
-          value: Array.from({ length: Math.ceil(constants.fluxTable.length / 4) }, (_, i) =>
-            new Vector4(
-              constants.fluxTable[4 * i] ?? 0,
-              constants.fluxTable[4 * i + 1] ?? 0,
-              constants.fluxTable[4 * i + 2] ?? 0,
-              constants.fluxTable[4 * i + 3] ?? 0,
-            ),
-          ),
-        },
+        uFluxTab: { value: Array.from({ length: Math.ceil(constants.fluxTableSize / 4) }, () => new Vector4()) },
         uSpotBoost: { value: 0 },
         uSpots: {
           value: Array.from({ length: Math.max(1, constants.hotSpots.length) }, (_, i) => {

@@ -38,6 +38,7 @@ test.describe('Milestone 01 — foundation', () => {
     expect(on.lit).toBeGreaterThan(5);
 
     // Starfield toggle really removes the sky (the disc stays black, so nothing is lit at all).
+    await page.getByRole('tab', { name: 'Tools' }).click(); // quality, exposure and starfield live in the Tools tab
     await page.getByRole('switch', { name: 'Starfield' }).click();
     const off = await countLit(page, 3);
     expect(off.lit).toBe(0);
@@ -184,6 +185,7 @@ test.describe('Milestone 01 — foundation', () => {
     await page.getByRole('button', { name: 'M87*' }).click();
     await expect(horizon).toContainText('128 AU');
 
+    await page.getByRole('tab', { name: 'Tools' }).click();
     await page.getByRole('radio', { name: 'Low', exact: true }).first().click();
     const low = await telemetry(page);
     await page.getByRole('radio', { name: 'High', exact: true }).first().click();
