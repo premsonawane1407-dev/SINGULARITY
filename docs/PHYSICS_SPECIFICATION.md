@@ -125,7 +125,21 @@ Scene ↔ Boyer–Lindquist: the spin axis is +Y, cos θ = y/r, φ_BL = −atan2
 
 ## 7. Observer model
 
-Milestones 01–06: **static observer** at areal radius d (needs acceleration ≈ M/(d²√(1−2M/d)); existence requires d > 2M). Camera minimum d = 3M (decision P-03). Milestone 08: free-fall camera with local-frame aberration and the associated change in apparent shadow size (James et al. 2015, §3.3 style).
+Milestones 01–06: **static observer** at areal radius d (needs acceleration ≈ M/(d²√(1−2M/d)); existence requires d > 2M). Camera minimum d = 3M (decision P-03). Milestone 08: a *moving* observer — the pilot of Fly mode — with relativistic aberration and Doppler shift, §7.1. (The camera minimum of 3 M does not apply to the pilot.)
+
+### 7.1 The pilot (Milestone 08, decision P-27) **[implemented: `physics/flight/`, `blackhole.frag.glsl`]**
+
+The pilot is an observer at a point of the Kerr spacetime moving with velocity **β** (|β| < 1, measured by the local ZAMO, written in the scene's axes: the vectors of the local frame are identified with the scene's through the spherical triad r̂, θ̂, φ̂ — the same identification the static camera uses). Its axes are the ZAMO's axes boosted along β.
+
+- **Aberration.** A photon that the pilot sees arriving from the direction n′ (a unit vector in the pilot's frame) arrives at the ZAMO from
+  n_∥ = (n′_∥ − β) / (1 − β·n′), n_⊥ = n′_⊥ / (γ (1 − β·n′)), with n_∥ the component along β and γ = (1 − β²)^(−1/2).
+  The shader traces the ray in the direction n (the Milestone 06 tracer, unchanged). Seen from the pilot the sky bunches up towards the direction of motion (a source at 90° to β for the ZAMO appears at cos θ′ = β).
+- **Doppler.** ν_pilot / ν_ZAMO = D = 1 / (γ (1 − β·n′)): above 1 ahead, below 1 behind. The disk's frequency-shift factor becomes g = D · g_ZAMO with g_ZAMO = (1 − ω λ) / (α u^t (1 − Ω λ)), where α, ω are the ZAMO's lapse and frame-dragging rate at the ship, λ = L/E of the photon and u^t, Ω those of the gas on a circular equatorial orbit (the Milestone 06 expressions).
+- **Solid angle.** A pixel of the pilot's picture covers D² times its solid angle in the ZAMO's sky (linear scale D); the shader scales the pixel footprint by D so anti-aliasing and the disk's pixel footprint stay right.
+- **The ship.** A massive Kerr geodesic from the Milestone 07 engine, started with the speed β relative to the ZAMO. A burn δ (pilot axes) gives the new ZAMO-frame velocity [β + δ/γ + γ/(1 + γ) (β·δ) β] / (1 + β·δ) and costs atanh |δ| of fuel in any direction (a rapidity budget, measured in the pilot's own frame: the relativistic rocket equation; the speed is capped at 0.99999 c); a continuous thrust is a sequence of burns of 0.05 c per M of ship time (× 3 with the afterburner).
+- **Clocks.** The ship's proper time τ and coordinate time t come from the engine. The game runs on τ at 4.6 M per second; the disk, the hot spots and the experiment bodies are drawn at t / 4.6 seconds on their own clock.
+- **Sky beaming** is *not* exact (P-29 b); the disk's is.
+- **Tides** are the Milestone 07 tidal tensor in the ship's frame (g across 2 m); the lethal limit of 200 g is a game rule, not a physical one.
 
 ## 8. Test particles and experiments (Milestone 07) **[implemented: `physics/particles/`]**
 
@@ -192,6 +206,10 @@ Light-travel delay (bodies are drawn where they are *now*), redshift and Doppler
 | V-23 | Kerr tidal tensor: Schwarzschild static and Marck's closed form for a general orbit, trace-free, E² − B² = 6 Re Ψ₂², and 300 random Kerr states vs a numerical Riemann tensor of the metric (finite differences, `tidalReference.ts`) | Marck 1983 / Riemann tensor | median 8·10⁻⁷, worst 4·10⁻⁵ (states ≥ 0.3 M above the horizon; the reference's own stencil fails closer) | 07 | **Passing** — `tidal.test.ts` (10 tests) |
 | V-24 | Experiments: presets run in both models and spins, impact parameters, rewind by replay, tidal disruption (48 fragments, stretch > 3 R★), swallowed whole at 10⁹ M☉, world change clears bodies | self-consistency | — | 07 | **Passing** — `experiment.test.ts` (18 tests) |
 | V-25 | Bodies drawn in the ray tracer: the GPU image of a marker behind the hole is the one the float64 ray paths predict (lit pixels = rays that pass within one threshold of the marker, 14 400 rays, spins 0 and 0.9); in flat space the marker is at its projected pixel; the volume is invisible when empty | float64 CPU tracer (`onStep` hook) | farthest lit path 0.55 / 0.57 M vs nearest dark 0.70 / 0.72 M (spin 0 / 0.9); flat: ≤ 0.3 px | 07 | **Passing** — `experiments.spec.ts`; checked to fail with the azimuth sign, the box mapping and the chord start each deliberately broken |
+| V-26 | Moving observer: aberration and Doppler of the pilot against an explicit 4 × 4 Lorentz boost of the photon's 4-momentum, limits (β = 0 is the identity, a source straight ahead stays ahead, cos θ′ = β for a source at 90°), the inverse map, D = ω′/ω, the composition of boosts by velocity addition | special relativity | 1e-12 | 08 | **Passing** — `observer.test.ts` (8) |
+| V-27 | The ship: with the engine off it follows the particle engine exactly; a burn is velocity addition and costs its rapidity; the tank limits Δv; braking stops the ship; proper time of a radial fall to the horizon against the cycloid; the tide readout | closed forms | 1e-9 … 0.5 M | 08 | **Passing** — `ship.test.ts` (9), `attitude.test.ts` (7), `start.test.ts` (3). Note: an "at rest" ship has a speed of 3·10⁻⁸ because the engine floors |L| at 10⁻⁶ (tolerances in the tests are 10⁻⁶) |
+| V-28 | **GPU picture of a moving pilot against the float64 tracer plus the boost** (aberration and Doppler): first disk hit's radius and azimuth, and the frequency-shift factor g, for 176 rays of a pilot at r = 16 M, spin 0.9, β = 0.6 c across the view, D from 0.54 to 1.50; an un-aberrated prediction is wrong for 199 of 364 pixels (so the test can tell) | float64 `traceKerrRay` + `zamoRayDirection` + the unit-tested boost | radius ≤ 0.08 M, azimuth ≤ 0.7°, g ≤ 3 % | 08 | **Passing** — `flight.spec.ts`: worst radius 1.1·10⁻³ M, azimuth 0.003°, g 1.0·10⁻⁴ (relative), 0 hit mismatches. **Mutation check:** the sign of β in the shader reversed → the test fails (61 hit mismatches, radius off by 23 M, azimuth by 148°); restored |
+| V-29 | Missions and landmarks: each mission's objective logic, failure by horizon / lost / tide (free flight ignores the tide only), the landmark order and hysteresis, the tour's start passes inside the ISCO (2.26 M against 2.32 M at spin 0.9) and climbs out without falling in | self-consistency + simulation with the engine | — | 08 | **Passing** — `missions.test.ts` (6), `landmarks.test.ts` (5). The fuel budgets of the missions are **not** shown to be sufficient by an exhaustive play-through (estimated by hand) |
 
 A mode is promoted from "not validated" to "validated" in the UI only when every check in its row set passes in CI.
 
@@ -204,6 +222,7 @@ A mode is promoted from "not validated" to "validated" in the UI only when every
 - The background is procedural noise, not a measured sky.
 - The photon-ring, turbulence and colour mapping will be visual modelling choices as documented in §4–§5.
 - The Blackbody scheme shows the *colour* of a thermal spectrum; it does not model the disk spectrum (no spectral hardening, no band-limited detector response, no emission lines). The CIE colour-matching functions are an analytic fit (≈ 1 %).
+- Fly mode (§7.1): nothing is drawn from inside the horizon (the run ends at r₊ + 0.01 M); the sky's beaming is a visual approximation (the disk's Doppler shift is exact); for a pilot inside the photon region at non-zero spin the analytic shadow table lists inward-looking directions only, so a thin band at the shadow's edge is approximate; the ship has no mass model (fuel is a rapidity budget) and no radiation or back-reaction; the tide limit is a game rule.
 
 ## 11. References
 

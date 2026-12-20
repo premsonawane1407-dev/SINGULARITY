@@ -13,7 +13,7 @@
 | 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | **Completed — awaiting your review** | Relativistic disk profile, inspectable higher-order images with a numerical check, turbulence that no longer winds into rings. Redshift/Doppler were already exact (M03–M04). Items in §2e; what was *not* done is listed there |
 | 06 | Kerr | **Completed — awaiting your review** | Spinning hole: Carter-constant ray tracer (GPU and an independent float64 twin), ZAMO observer, Bardeen shadow, Page–Thorne disk with the true ISCO and redshift, spin slider and presets. Items in §2f; what was *not* done is listed there. Replaces the integrator of Milestone 03 (P-22) |
 | 07 | Experiments (test particles, tidal forces, orbits) | **Completed — awaiting your review** | Light, probes and stars launched next to the hole on two labelled physics models, drawn *through* the ray tracer so they are lensed like everything else; tidal forces and star disruption. Items in §2g; what was *not* done is listed there. Adds an emission volume to the shader (P-25) |
-| 08 | Cinematic mode | Not started | |
+| 08 | Cinematic mode (first-person, gamified) | **Completed — awaiting your review** | Fly mode: a pilot moving at relativistic speed inside the Kerr ray tracer (aberration, Doppler, the ship as a geodesic with burns), five missions, a scripted descent, a cockpit with HUD and procedural sound. Items in §2h; what was *not* done is listed there. Adds a moving-observer path to the shader (P-27) |
 | 09 | Optimisation and release | Not started | |
 
 ## 2. Milestone 01 — items
@@ -152,6 +152,24 @@ Scope note (P-23 – P-26): the roadmap line is "Experiments (test particles, ti
 
 **Not done (stated honestly):** light-travel delay and redshift of the markers (they are a snapshot of "now"); gravitational radiation and back-reaction; hydrodynamics of a disruption (the star is 48 non-interacting fragments); markers smaller than about one voxel (0.2 – 1.7 M); anything beyond 80 M from the hole; bodies surviving a change of the black hole (they are cleared); experiments in share links; frame time with many bodies is not measured (four bodies: 30 ms against 17 ms at medium quality); the shader is ≈ 3.5 s slower to start and ≈ 10 % slower per frame even with no body, still on one GPU/driver only.
 
+## 2h. Milestone 08 — items
+
+Scope note (P-27 – P-30): the roadmap line is "Cinematic mode"; you asked for a **cinematic, gamified first-person experience**, felt as sitting in a control room looking out through the glass. It is built as a fourth mode, *Fly*, around a moving observer in the existing ray tracer, with a procedural 3D shuttle and cockpit drawn over the picture and a switch between first and third person (your later message: "an actual space shuttle … or switch from third to first person").
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 8.01 | **Moving-observer physics**: aberration, Doppler, velocity addition, rapidity (CPU, float64) | **Verified** | `observer.test.ts` (8) against an explicit 4 × 4 boost |
+| 8.02 | **The ship**: a Kerr geodesic with burns, fuel as rapidity, clocks, tide, horizon / lost status; attitude (look, roll, tracking) | **Verified** | `ship.test.ts` (9), `attitude.test.ts` (7), `start.test.ts` (3) |
+| 8.03 | **Pilot's picture in the shader** (`uPilot`, `uBeta`, look basis; aberrated ray, Doppler on the disk, sky beaming, pixel footprint) and the CPU twin `zamoRayDirection` | **Verified** | `flight.spec.ts`: GPU vs float64 tracer + boost (176 rays, radius 1.1·10⁻³ M, azimuth 0.003°, g 10⁻⁴); the aberration sign reversed on purpose is caught; debug mode 6 (g read-back) added for it |
+| 8.04 | **Missions** (free, dive, ISCO, time debt, edge) with objectives, scores, hints and failure rules; **landmarks** announced as they are crossed | **Completed** | `missions.test.ts` (6), `landmarks.test.ts` (5), `flight.spec.ts` (start, thrust, horizon, retry, exit). Not exhaustively played: the fuel budgets of ISCO, time debt and edge were estimated by hand |
+| 8.05 | **The descent**: a scripted cinematic fall with timed captions, from 34 M to a pass at 2.26 M, hand-over of the controls on request | **Verified** | `landmarks.test.ts` (periapsis and no plunge), `flight.spec.ts` (captions, falling, take control) |
+| 8.06 | **Fly mode, menu and HUD** (mission card, instruments, markers, captions, result card, view chip); hotkey F | **Verified** | `flight.spec.ts`: menu → mission → HUD → chase view → result at 1440×900, 1280×720 and 390×844: nothing scrolls, nothing leaves the screen, no green; top bar still fits at phone width (`interface.spec.ts`) |
+| 8.09 | **The shuttle and the cockpit in 3D**, drawn over the picture: procedural shuttle (fuselage, wings, fins, canopy, light strips, two engines with plumes that grow with thrust) and cockpit (canopy struts, roof, dashboard with three screens showing the real readings, consoles, seats); **V** switches first / third person; chase camera follows the ship's attitude with a lag; lit from the direction of the hole | **Verified by eye and by pixel counts** | `flight.spec.ts`: dashboard lights > 2500 px in the cockpit view and falls by half in the chase view, the shuttle > 400 px in the middle, and nothing of the ship remains after leaving Fly mode; the interface audit now also covers the chase view; I looked at both views in the browser at 1211×908. Art is simple (procedural), dimensions were tuned by eye on one screen |
+| 8.07 | **Procedural sound** (Q-05) | **Completed, not verified by ear** | starts without a console error in the browser tests; levels not judged |
+| 8.08 | Docs: P-27 – P-30, physics specification §7.1, V-26 – V-29, rendering research §3.7, this list, TESTING | **Completed** | this commit |
+
+**Not done (stated honestly):** the shuttle and cockpit are simple procedural models, not authored art, and the ship is not lensed by the hole (it is drawn over the picture, lit from the hole's direction, P-30); in the cockpit view the dashboard hides the lower part of the picture; nothing is drawn from *inside* the horizon (the run ends and fades at r₊ + 0.01 M); the sky's beaming is a visual approximation (the disk's frequency shift is exact); for a pilot in the photon region at non-zero spin a thin band at the shadow's edge is approximate; the missions' fuel budgets are not shown sufficient by an exhaustive play-through; touch controls for flying (a phone can open the menu and the cockpit, but there is no on-screen stick); the sound has not been heard by anyone; gamepad; saving scores; frame time in flight is a few ms above the observatory's (HUD, shadow table per frame); one GPU / driver only.
+
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
 | Ref | Item |
@@ -159,7 +177,7 @@ Scope note (P-23 – P-26): the roadmap line is "Experiments (test particles, ti
 | Q-01 | Missing links: Kerr Black Hole Ray Tracer, Algometrix, Tal Porat, NASA lensing page; `part 3.txt` is empty |
 | Q-02 | Licence/provenance of `ref/` images (kept as reference only; never shipped) |
 | Q-03 | Naming overlap with a public project called "Singularity — An Interactive Black Hole Observatory" |
-| Q-04…Q-07 | Deployment target, sound design, browser matrix, MCP servers |
+| Q-04…Q-07 | Deployment target, sound design (provisionally: synthesised, P-30), browser matrix, MCP servers |
 | P-05 | **Done at your request (2026-12-20):** git repository created and pushed to your GitHub repository (`main`). See P-17 for what is and is not published |
 | Review gate | Approach C is now **in use**; please confirm it (`RENDERING_RESEARCH.md` §3.4) |
 | C-08 | Doppler default: 30 % (artistic, current) or 100 % (physical)? |
@@ -178,6 +196,7 @@ Scope note (P-23 – P-26): the roadmap line is "Experiments (test particles, ti
 7. Tested on Chromium (Edge) only.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera, the visual settings and the spin (`sp`) — not time or pause.
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
+14. **Fly mode (Milestone 08):** see §2h "Not done": nothing is drawn from inside the horizon, the sky's beaming is approximate, the missions are not exhaustively play-tested, there are no touch flight controls, and the sound has not been heard.
 13. **Experiments (Milestone 07):** see §2g "Not done". The markers are a snapshot, drawn at least one voxel of the 96³ volume wide, and nothing beyond 80 M is drawn; the simplified model is an approximation by design.
 12. **Start-up time:** the ray-tracing shader takes ≈ 19 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
 11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.

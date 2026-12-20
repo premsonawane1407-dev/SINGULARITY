@@ -1,6 +1,6 @@
 # Testing
 
-_Last full run: 2026-12-21, end of Milestone 07. Everything below was executed; nothing is claimed that was not run._
+_Last full run: 2026-12-21, end of Milestone 08. Everything below was executed; nothing is claimed that was not run._
 
 ## 1. How to run
 
@@ -16,7 +16,34 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 07 (2026-12-21)
+## 2. Results at the end of Milestone 08 (2026-12-21)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **330 / 330 passed (27 files)** |
+| `npm run build` | succeeds — JS 1 015.8 kB (287.8 kB gzip; was 925.9 kB: the flight code, the shuttle and cockpit models and the audio; Vite warns the chunk is over 900 kB, code-splitting is Milestone 09), CSS 24.2 kB |
+| Playwright (Edge, real GPU) | **104 passed, 1 skipped (the opt-in capture spec), 0 failed in 14.1 min** |
+
+New: `observer.test.ts` (8), `ship.test.ts` (9), `attitude.test.ts` (7), `start.test.ts` (3), `missions.test.ts` (6), `landmarks.test.ts` (5) = 38 tests. Browser: `flight.spec.ts` (new, 5 tests: the pilot's picture against the float64 tracer; missions, thrust, horizon, retry, exit; the cockpit and shuttle drawn over the picture and gone after leaving Fly mode; the descent; layout at three screen sizes in four stages), `interface.spec.ts` still passes with the fourth "Fly" mode in the top bar.
+
+**Key measurements (Milestone 08).**
+
+| What | Result |
+|---|---|
+| Moving observer vs an explicit 4 × 4 Lorentz boost of the photon 4-momentum (aberration, Doppler, inverse, composition) | agree to 10⁻¹² (V-26) |
+| Ship with the engine off vs the particle engine; burn = velocity addition costing its rapidity; radial fall proper time vs the cycloid | pass (V-27) |
+| **GPU pilot picture vs float64 ray tracer + boost** (β = 0.6 c, 176 disk rays) | worst radius 1.14·10⁻³ M, azimuth 0.003°, g 1.0·10⁻⁴ (relative), D from 0.54 to 1.50, 0 hit mismatches; a prediction without aberration is wrong for 199 of 364 pixels |
+| **Deliberate bug (sign of β in the shader) must be caught** | **caught** — 61 hit mismatches, radius off by 22.9 M, azimuth by 147.7° (shader restored afterwards) |
+| Shader start-up with the pilot path vs without (same machine state, one run each) | 32.6 s vs 31.8 s (both higher than the 19.5 s of Milestone 07: the machine was busier) |
+| Observatory frame, 1440×900 | 14.8 ms vs 18.6 ms without the pilot path (single runs, noise ±3 ms): no measurable cost |
+| Flight frame (ray tracer only, before the 3D overlay) | 19.1 ms vs 23.2 ms in the same A/B (noise); 6 ms in the browser pane at 777×809 |
+| Ship overlay | frame time in the browser pane (1088×816, one run of 3 s each, machine busy): observatory 37.7 ms, cockpit view under thrust 33.2 ms, chase view 31.1 ms — the overlay is below the noise of the measurement (the ray tracer dominates); not measured in isolation |
+| Cockpit and chase views | looked at in the browser pane (1211×908): dashboard with the three real instrument screens, struts, roof; shuttle with engines and plumes that grow with thrust; V switches; the layout audit at 1440×900, 1280×720 and 390×844 passes for the menu, the cockpit HUD, the chase HUD and the result card |
+| Missions' fuel budgets (ISCO, time debt, edge) | **not** shown sufficient by an exhaustive play-through |
+| Sound | not heard by anyone; only that it starts without an error |
+
+### Results at the end of Milestone 07 (kept for history, 2026-12-21)
 
 | Suite | Result |
 |---|---|
@@ -154,6 +181,12 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `physics/particles/pseudoNewtonian.test.ts` | 8 | **Simplified model (V-22):** E and L conserved, Keplerian limit, ISCO stability and plunge, free-fall time, light deflection ≈ ½ of the full model, launch refusal, 1/16 binding energy, the 25 % Ω error stated |
 | `physics/particles/experiment.test.ts` | 20 | **Experiments (V-24):** impact parameters, presets in both models at several spins (and the expected refusals), spin affects the full model only, trails, rewind by replay, clear on world change, cap of 12 bodies, tidal disruption (48 fragments, stretch > 3 R★), swallowed whole at 10⁹ M☉, readable refusal messages, a new star radius removes only the stars |
 | `rendering/experimentVolume.test.ts` | 9 | Emission volume: box sizes and hysteresis, Gaussian marker with the requested colour, minimum size, fading and continuous trails, clearing, voxel size |
+| `physics/flight/observer.test.ts` | 8 | **Moving observer (V-26):** aberration and Doppler vs an explicit 4 × 4 Lorentz boost of the photon 4-momentum, β = 0 is the identity, a source straight ahead stays ahead, cos θ′ = β at 90°, the inverse map, D = ω′/ω, composition of boosts |
+| `physics/flight/ship.test.ts` | 9 | **The ship (V-27):** engine off = the particle engine, a burn is velocity addition and costs its rapidity, the tank limits Δv, braking stops the ship, proper time of a radial fall vs the cycloid, tide readout |
+| `physics/flight/attitude.test.ts` | 7 | Look and roll keep the basis orthonormal, tracking the hole or the velocity, projection of a direction onto the screen |
+| `physics/flight/start.test.ts` | 3 | Mission start state: radius, speed, heading (no plunge) |
+| `game/missions.test.ts` | 6 | Objectives and scores for free flight, dive, ISCO, time debt and edge; failure at the horizon or when lost; the tide ends only the missions that care |
+| `game/landmarks.test.ts` | 5 | Landmarks announced once as they are crossed; the tour's start gives a periapsis of 2.0–2.32 M and never plunges |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
 
@@ -295,6 +328,16 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 | **lensing** (spin 0 and 0.9) | **the GPU image of a marker behind the hole = the one the float64 ray paths predict** (14 400 rays; one threshold separates lit from dark pixels) |
 
 **Mutation checks (experiment volume).** Three deliberate shader bugs, each alone: M1 azimuth sign of the marker position (`lensing`), M2 box mapping offset (`flat space`), M4 chord start never advanced (`lensing`, spin 0.9). **Result: all caught.** (A fourth run hung the browser for 9 minutes and was stopped by hand; its result was obtained on the repeat.)
+
+**`flight.spec.ts` — Milestone 08 (5)**
+
+| Test | Asserts |
+|---|---|
+| pilot's picture vs float64 | at 0.6 c, 176 disk rays: GPU radius, azimuth and g match the float64 tracer plus the boost (worst radius < 0.08 M, azimuth < 0.7°, relative g < 0.03; at most one hit mismatch; > 60 rays compared), the Doppler factor varies by more than 2.2 across the picture and a prediction without aberration is wrong for more than 10 % of the pixels (so the test can see the effect); the debug read-back excludes the ship overlay. Measured values are far inside these limits (see §2) |
+| missions | menu lists the missions, a start puts the pilot at the right radius, thrust costs fuel, the horizon ends the run with the result card, retry, exit restores the hole; the view chip and key V switch between cockpit and chase |
+| ship overlay | with a black sky, the dashboard lights > 2500 px in the lower picture in the cockpit view, falls by half in the chase view where > 400 px in the middle belong to the shuttle, and after leaving Fly mode < 60 px are lit |
+| the descent | the tour opens in the chase view, shows its captions, falls, and hands over the controls on request |
+| layout | menu, cockpit HUD, chase HUD and result card at 1440×900, 1280×720 and 390×844: no scroll bars, no overflowing panel (the visually hidden instrument cluster is skipped), nothing off screen, no green |
 
 ## 5. What is **not** tested (be aware)
 

@@ -31,6 +31,7 @@ export function TopBar() {
           options={[
             { value: 'observatory', label: 'Observatory', title: 'Explore the black hole' },
             { value: 'experiments', label: 'Experiments', title: 'Launch light, probes and stars and watch what the black hole does to them (E)' },
+            { value: 'flight', label: 'Fly', title: 'Pilot a ship in first person: missions, a cinematic descent, relativistic sky (F)' },
             { value: 'physics', label: 'Physics', title: 'What is being computed, and how accurately (P)' },
           ]}
         />

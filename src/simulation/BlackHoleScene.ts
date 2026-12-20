@@ -1,11 +1,11 @@
 import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene, type Vector4 } from 'three';
-import { orbitBasis, orbitPosition, type OrbitState } from '../camera/orbitMath';
+import { orbitBasis, orbitPosition, type OrbitState, type Vec3 } from '../camera/orbitMath';
 import { COLOR_SCHEMES, type ColorSchemeId } from '../rendering/colorSchemes';
 import { ExperimentVolume, chooseHalf, type VolumeMarker, type VolumeTrail } from '../rendering/experimentVolume';
 import { BlackHoleMaterial, type ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 
 /** Debug read-back modes of the shader (0 = normal picture). */
-export type DebugMode = 0 | 1 | 2 | 3 | 4 | 5;
+export type DebugMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface DiskFrame {
   enabled: boolean;
@@ -48,6 +48,17 @@ export interface ExperimentFrame {
   gain: number;
 }
 
+/**
+ * First-person view (Milestone 08). The camera of the frame (`FrameInputs.camera`) then only carries the ship's position (its
+ * distance, polar angle and azimuth, no shift) and serves the shadow table; the picture itself is drawn through the pilot's basis.
+ */
+export interface PilotFrame {
+  /** The ship's velocity relative to the ZAMO at its position (c = 1), scene axes. */
+  beta: Vec3;
+  /** The pilot's view basis, scene axes (the pilot's axes are the ZAMO's boosted along β). */
+  look: { right: Vec3; up: Vec3; forward: Vec3 };
+}
+
 /** Everything the scene needs to draw one frame. Plain data: no store, no DOM, no physics imports. */
 export interface FrameInputs {
   camera: Readonly<OrbitState>;
@@ -77,6 +88,8 @@ export interface FrameInputs {
   debugMode?: DebugMode;
   /** Test particles, photons and stars to draw (null / absent: nothing, and the shader skips the volume entirely). */
   experiment?: ExperimentFrame | null;
+  /** First-person view of a moving ship (null / absent: the ZAMO at the orbit camera, as before). */
+  pilot?: PilotFrame | null;
 }
 
 /** Copy a flat list of numbers into an array of vec4 uniforms. */
@@ -150,6 +163,14 @@ export class BlackHoleScene {
     u.uOverlayRings.value = frame.overlays.rings ? 1 : 0;
     u.uOverlayCritical.value = frame.overlays.critical ? 1 : 0;
     this.updateExperiment(frame.experiment ?? null);
+    const pilot = frame.pilot ?? null;
+    u.uPilot.value = pilot ? 1 : 0;
+    if (pilot) {
+      u.uBeta.value.set(pilot.beta.x, pilot.beta.y, pilot.beta.z);
+      u.uLookRight.value.set(pilot.look.right.x, pilot.look.right.y, pilot.look.right.z);
+      u.uLookUp.value.set(pilot.look.up.x, pilot.look.up.y, pilot.look.up.z);
+      u.uLookForward.value.set(pilot.look.forward.x, pilot.look.forward.y, pilot.look.forward.z);
+    }
     if (frame.disk.colorScheme !== this.uploadedScheme) this.uploadScheme(frame.disk.colorScheme);
   }
 

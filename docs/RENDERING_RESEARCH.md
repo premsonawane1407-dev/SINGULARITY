@@ -80,6 +80,23 @@ Count crossings. n = 0 is the primary image, n = 1 the secondary (the lower arc 
 - **Limits.** A marker is a snapshot (no light-travel delay, no redshift), never smaller than about one voxel (0.2 – 1.7 M), and nothing beyond 80 M is drawn. Light that travels along the ray inside a dense trail is drawn brighter (longer path through the emitter), which is the correct behaviour of an emitting line seen end-on.
 - **Check.** `experiments.spec.ts`: for 14 400 pixels the float64 tracer's path is compared with the GPU image of a marker behind the hole (one threshold separates lit from dark pixels: 0.55 M against 0.70 M at spin 0, 0.57 M against 0.72 M at spin 0.9); three deliberate shader bugs are caught.
 
+### 3.7 The pilot's view (Milestone 08, 2026-12-21; decision P-27)
+
+- **Problem.** A first-person pilot moves at a large fraction of c; the picture they see is the ZAMO's picture with every direction aberrated and every frequency shifted. The ray tracer must show that without a second integrator.
+- **Options.** (a) a screen-space warp of the finished picture — wrong in the strong field (the rays that bend around the hole are different rays for a moving observer); (b) a second pass; (c) **change the ray's starting direction and the frequency factor in the shader** — the ray the pilot sees at pixel p is the ray the ZAMO sees at the boosted direction. (c) was chosen: the Carter / Mino-time loop, the disk and the volume are untouched.
+- **In the shader.** `traceView(rayShip, pixelAngleShip)` maps the view direction to the ZAMO's by the boost (`rayDir`), sets a global `pilotD`, scales the pixel footprint by it and multiplies the observer factor of the disk by it. The sky is multiplied by clamp(D^1.6, 0.04, 12) and a tint D^(−0.5, 0, 0.5) (an approximation, P-29). With `uPilot = 0` nothing changes. There is still **one** `traceView` call site, which is what kept the compile time down in Milestone 06.
+- **Cost, measured** (A/B on the test GPU, one run each): start-up 32.6 s with the pilot path, 31.8 s without; observatory frame 14.8 against 18.6 ms; flight frame 19.1 ms (HUD, per-frame shadow table: ≈ 2–3 ms). The pilot code is skipped by a uniform; no `texture()` inside the loop.
+- **Check.** `flight.spec.ts`: GPU against the float64 tracer plus the boost, radius 1.1·10⁻³ M, azimuth 0.003°, g 10⁻⁴; a reversed β is caught.
+
+### 3.8 The ship drawn over the picture (Milestone 08, 2026-12-21; decision P-30)
+
+- **Problem.** You asked for an actual shuttle you can fly, seen from the pilot's seat or from behind. The black hole is traced per pixel in a full-screen shader; a ship a few metres long in a scene whose unit is the mass (≈ 6·10⁶ km for Sgr A*) cannot sit in that scene.
+- **Options.** (a) trace the ship in the ray tracer — impossible at this scale difference and it would multiply the cost of the loop; (b) draw the ship as ordinary meshes in a second scene after the tone-mapped picture — chosen; (c) CSS art — what the first version was, and it did not look like a shuttle.
+- **How.** `ShipOverlay` owns a second Three.js scene and a `PerspectiveCamera` with the pilot's vertical field of view. After the post-processing pipeline has written the picture, the depth buffer is cleared and the overlay is drawn on top (`autoClear = false`; the renderer is created with `depth: true`). In the cockpit view the eye is at the origin and the ship's axes are the camera's. In the chase view the shuttle sits 15.5 units ahead and 3.4 below the camera, turned by the ship's attitude in the camera's basis; the camera basis follows the attitude with a 0.22 s time constant, so a turn is visible. The picture's look direction uses the same lagging basis, so the sky and the shuttle always agree.
+- **Light.** A directional light from the hole's apparent direction (aberrated by the ship's velocity), with an intensity of 14 / r so it dims on the way out; a fill and an ambient light so the shadow side is not a black hole; the engine's point light; a screen light in the cockpit. The three dashboard screens are canvas textures redrawn from the real readings (speed, γ, distance, clocks, tide, fuel).
+- **Not done.** The ship is not lensed or redshifted, does not cast light on the disk, and the debug read-back modes (`renderDebug`) never include it, which is what keeps the GPU-vs-float64 tests clean.
+- **Cost.** Not separately measured; see `TESTING.md` for the flight frame time.
+
 ## 4. Numerical precision on WebGL2 **[estimate, to be measured in M03]**
 
 - WebGL2 / GLSL ES 3.00 `highp float` is 32-bit IEEE-ish (relative error ≈ 6 × 10⁻⁸). No float64 on the GPU in WebGL2.

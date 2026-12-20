@@ -86,6 +86,11 @@ export interface BlackHoleUniforms {
   uVolHalf: IUniform<number>;
   uVolVoxel: IUniform<number>;
   uVolGain: IUniform<number>;
+  uPilot: IUniform<number>;
+  uBeta: IUniform<Vector3>;
+  uLookRight: IUniform<Vector3>;
+  uLookUp: IUniform<Vector3>;
+  uLookForward: IUniform<Vector3>;
 }
 
 /** A 1×1×1 empty volume: what the sampler is bound to until an experiment brings its own. */
@@ -181,6 +186,11 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uVolHalf: { value: 12 },
         uVolVoxel: { value: 0.25 },
         uVolGain: { value: 2 },
+        uPilot: { value: 0 },
+        uBeta: { value: new Vector3(0, 0, 0) },
+        uLookRight: { value: new Vector3(1, 0, 0) },
+        uLookUp: { value: new Vector3(0, 1, 0) },
+        uLookForward: { value: new Vector3(0, 0, -1) },
       } satisfies BlackHoleUniforms,
       depthTest: false,
       depthWrite: false,

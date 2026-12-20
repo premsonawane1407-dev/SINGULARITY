@@ -51,6 +51,8 @@ export class CameraController {
   private idleTime = 10;
   private movedThisFrame = true;
   private reducedMotion = false;
+  /** False while another controller (the pilot's) owns the canvas: the orbit gestures are then ignored. */
+  private inputEnabled = true;
   private readonly disposers: Array<() => void> = [];
 
   constructor(element: HTMLElement, initial: OrbitState = DEFAULT_ORBIT, limits: OrbitLimits = DEFAULT_LIMITS) {
@@ -84,6 +86,14 @@ export class CameraController {
   /** Whether the camera changed during the last `update()` — lets the app skip redundant renders. */
   get moved(): boolean {
     return this.movedThisFrame;
+  }
+
+  setInputEnabled(enabled: boolean): void {
+    this.inputEnabled = enabled;
+    if (!enabled) {
+      this.pointers.clear();
+      this.dragMode = null;
+    }
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -230,8 +240,11 @@ export class CameraController {
       handler: (e: HTMLElementEventMap[K]) => void,
       options?: AddEventListenerOptions,
     ) => {
-      el.addEventListener(type, handler as EventListener, options);
-      this.disposers.push(() => el.removeEventListener(type, handler as EventListener, options));
+      const guarded = (e: Event) => {
+        if (this.inputEnabled || type === 'contextmenu') (handler as EventListener)(e);
+      };
+      el.addEventListener(type, guarded, options);
+      this.disposers.push(() => el.removeEventListener(type, guarded, options));
     };
 
     on('contextmenu', (e) => e.preventDefault());

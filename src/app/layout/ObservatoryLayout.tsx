@@ -8,7 +8,9 @@ import { BottomBar } from '../../components/panels/BottomBar';
 import { ControlsPanel } from '../../components/panels/ControlsPanel';
 import { ExperimentsPanel } from '../../components/panels/ExperimentsPanel';
 import { InfoPanel } from '../../components/panels/InfoPanel';
+import { FlightLayer } from '../../components/flight/FlightLayer';
 import { useHotkeys } from '../../hooks/useHotkeys';
+import { useFlightStore } from '../../stores/flightStore';
 import { useUiStore } from '../../stores/uiStore';
 
 /**
@@ -22,16 +24,24 @@ export function ObservatoryLayout() {
   const rightOpen = useUiStore((s) => s.rightOpen);
   const hidden = useUiStore((s) => s.interfaceHidden);
   const toggleHidden = useUiStore((s) => s.toggleInterfaceHidden);
+  const flightPhase = useFlightStore((s) => s.phase);
+  const flying = mode === 'flight' && flightPhase !== 'menu';
 
   return (
     <div className="app" data-mode={mode}>
       <ObservatoryCanvas />
       <div className={`ui-layer${hidden ? ' is-hidden' : ''}`} aria-hidden={hidden}>
-        <TopBar />
-        <PhysicsBadge />
-        {leftOpen ? <InfoPanel /> : null}
-        {mode === 'physics' ? <PhysicsPanel /> : mode === 'experiments' ? <ExperimentsPanel /> : rightOpen ? <ControlsPanel /> : null}
-        <BottomBar />
+        {flying ? null : <TopBar />}
+        {mode === 'flight' ? (
+          <FlightLayer />
+        ) : (
+          <>
+            <PhysicsBadge />
+            {leftOpen ? <InfoPanel /> : null}
+            {mode === 'physics' ? <PhysicsPanel /> : mode === 'experiments' ? <ExperimentsPanel /> : rightOpen ? <ControlsPanel /> : null}
+            <BottomBar />
+          </>
+        )}
         <SettingsPopover />
       </div>
       {hidden ? (

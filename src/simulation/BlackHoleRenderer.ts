@@ -1,6 +1,7 @@
 import { ACESFilmicToneMapping, SRGBColorSpace, Vector2, WebGLRenderer } from 'three';
 import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 import { PostPipeline } from '../rendering/postprocessing/PostPipeline';
+import { ShipOverlay, type ShipOverlayFrame } from '../rendering/ship/ShipOverlay';
 import { UnsupportedGpuError, isSoftwareRenderer, probeWebGL2 } from '../rendering/capabilities';
 import { BlackHoleScene, type DebugMode, type FrameInputs } from './BlackHoleScene';
 
@@ -30,6 +31,8 @@ export class BlackHoleRenderer {
   private readonly renderer: WebGLRenderer;
   private readonly bhScene: BlackHoleScene;
   private readonly pipeline: PostPipeline;
+  /** The ship drawn over the picture in Fly mode (Milestone 08). Created on first use. */
+  private overlay: ShipOverlay | null = null;
   private readonly canvas: HTMLCanvasElement;
   private readonly gpu: string;
   private pixelRatio = 1;
@@ -46,7 +49,7 @@ export class BlackHoleRenderer {
         canvas,
         antialias: false, // edges are analytically anti-aliased in the shader
         alpha: false,
-        depth: false,
+        depth: true, // only the ship overlay (Fly mode) uses it
         stencil: false,
         powerPreference: 'high-performance',
         preserveDrawingBuffer: false,
@@ -117,12 +120,20 @@ export class BlackHoleRenderer {
     this.bhScene.setResolution(size.x, size.y);
   }
 
-  render(frame: FrameInputs, exposure: number): void {
+  render(frame: FrameInputs, exposure: number, ship: ShipOverlayFrame | null = null): void {
     if (this.disposed) return;
     this.renderer.toneMappingExposure = exposure;
     this.bhScene.update(frame);
     this.pipeline.setGlow(frame.glow);
     this.pipeline.render();
+    if (ship) {
+      this.overlay ??= new ShipOverlay();
+      const size = this.renderer.getDrawingBufferSize(scratchSize);
+      this.overlay.update(ship, size.x / Math.max(1, size.y));
+      this.overlay.render(this.renderer);
+    } else {
+      this.overlay?.hide();
+    }
   }
 
   /**
@@ -174,6 +185,7 @@ export class BlackHoleRenderer {
     if (this.disposed) return;
     this.disposed = true;
     for (const fn of this.cleanup) fn();
+    this.overlay?.dispose();
     this.pipeline.dispose();
     this.bhScene.dispose();
     this.renderer.dispose();

@@ -72,6 +72,11 @@ uniform float uVolOn;           // 1 = sample the volume along the rays (an expe
 uniform float uVolHalf;         // half-edge of the volume box (M)
 uniform float uVolVoxel;        // edge of one voxel (M)
 uniform float uVolGain;         // emission brightness of the markers
+uniform float uPilot;           // 1 = first-person pilot (Milestone 08): the picture is the one a ship moving with uBeta sees, 0 = the ZAMO at the camera
+uniform vec3  uBeta;            // pilot's velocity relative to the ZAMO at the camera (scene axes, |β| < 1)
+uniform vec3  uLookRight;       // pilot's view basis (scene axes); the pilot's axes are the ZAMO's boosted along β
+uniform vec3  uLookUp;
+uniform vec3  uLookForward;
 
 in vec2 vNdc;
 layout(location = 0) out highp vec4 outColor;
@@ -343,10 +348,30 @@ struct Trace {
   float deflection;   // angle between view direction and exit direction (escaped rays), radians
   float firstDiskR;   // radius of the first crossing inside the disk annulus, −1 if none
   float firstDiskAz;  // scene azimuth atan(z, x) of that crossing
+  float firstDiskG;   // frequency-shift factor g there (debug mode 6 only), −1 if none
   float winding;      // angle swept on the sky sphere, Σ h √(η + λ²): large near the photon region
 };
 
-Trace traceView(vec3 rayDir, float pixelAngle) {
+// The pilot's picture. rayShip is the direction in which the pilot looks (in the pilot's frame); the ZAMO at the same place sees the
+// same photon coming from the direction aberrated by the boost, with the frequency ratio D = 1 / (γ (1 − β·n′)) between the two.
+// (CPU twin and tests: src/physics/flight/observer.ts.) Pixels are smaller or larger in the ZAMO's sky by the same factor D.
+float pilotD = 1.0;
+
+Trace traceView(vec3 rayShip, float pixelAngleShip) {
+  vec3 rayDir = rayShip;
+  float pixelAngle = pixelAngleShip;
+  pilotD = 1.0;
+  if (uPilot > 0.5) {
+    float b = length(uBeta);
+    float gam = inversesqrt(max(1.0 - b * b, 1e-12));
+    vec3 bh = uBeta / max(b, 1e-9);
+    float np = dot(rayShip, bh);
+    vec3 perp = rayShip - np * bh;
+    float den = max(1.0 - b * np, 1e-9);
+    rayDir = normalize(bh * ((np - b) / den) + perp / (gam * den));
+    pilotD = 1.0 / (gam * den);
+    pixelAngle = pixelAngleShip * pilotD;
+  }
   // Angle between this ray and the direction to the black hole's centre (stable at small angles).
   float cosT = clamp(dot(rayDir, uForward), -1.0, 1.0);
   float theta = atan(length(cross(rayDir, uForward)), cosT);
@@ -365,6 +390,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
   tr.deflection = 0.0;
   tr.firstDiskR = -1.0;
   tr.firstDiskAz = 0.0;
+  tr.firstDiskG = -1.0;
   tr.winding = 0.0;
   float transmit = 1.0;
   vec3 exitDir = rayDir;
@@ -397,7 +423,7 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
     lambda = abs(lambda) < FLOOR_LAMBDA ? (lambda < 0.0 ? -FLOOR_LAMBDA : FLOOR_LAMBDA) : lambda;
     float pTheta = -sqrt(sigma) * eLoc * dth;
     float eta = pTheta * pTheta + mu0 * mu0 * (lambda * lambda / s2 - a * a);
-    float obsFactor = (1.0 - omega * lambda) / alpha;         // frequency factor of the observer, see the g of the disk below
+    float obsFactor = pilotD * (1.0 - omega * lambda) / alpha; // frequency factor of the observer (ZAMO × the pilot's Doppler factor), see the g of the disk below
 
     gA = a;
     gLambda = lambda;
@@ -447,12 +473,13 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
           if (r >= rin && r <= rout) {
             float az = -hermite(pphi, ph * pphid, phi, ph * k1.z, s);   // scene azimuth atan(z, x) of the crossing
             if (tr.firstDiskR < 0.0) { tr.firstDiskR = r; tr.firstDiskAz = az; }
-            if (shown && (uDisk > 0.5 || uOverlayRings > 0.5) && uDebugMode < 1.5) {
+            if (shown && (uDisk > 0.5 || uOverlayRings > 0.5) && (uDebugMode < 1.5 || uDebugMode > 5.5)) {
               // frequency shift of gas on a circular equatorial orbit, seen by the camera's local observer
               float rs15 = r * sqrt(r);
               float omegaG = 1.0 / (rs15 + a);
               float ut = (rs15 + a) / (sqrt(sqrt(r * r * r)) * sqrt(max(rs15 - 3.0 * sqrt(r) + 2.0 * a, 1e-6)));
               float g = obsFactor / (ut * (1.0 - omegaG * lambda));
+              if (uDebugMode > 5.5) { tr.firstDiskG = g; tr.status = 3.0; break; }
               // pixel footprint across the disk: path length × pixel angle ÷ sine of the grazing angle, from the
               // local direction at the crossing (the vertical part of the direction is μ'/r)
               float udC = hermiteSlope(pu, ph * pud, u, ph * ud, s) / ph;
@@ -594,6 +621,9 @@ Trace traceView(vec3 rayDir, float pixelAngle) {
   if ((tr.status == 1.0 || (tr.status == 2.0 && uLensing > 0.5)) && transmit > 0.0 && uDebugMode < 1.5) {
     vec3 sky = vec3(0.0);
     if (uStarfield > 0.5) sky = backgroundSky(exitDir, pixelAngle);
+    // Stars seen by a fast pilot: brighter ahead, dimmer behind (≈ D^1.6, capped) and tinted towards blue / red. An approximation, not a
+    // spectral calculation (the sky is procedural); the interface says so.
+    if (uPilot > 0.5) sky *= clamp(pow(pilotD, 1.6), 0.04, 12.0) * pow(vec3(pilotD), vec3(-0.5, 0.0, 0.5));
     if (uDebugMode > 0.5) sky = vec3(0.5);
     tr.radiance += transmit * sky * shadowMask;
   }
@@ -618,6 +648,7 @@ vec3 encode16(float q) {
 
 vec3 viewRay(vec2 ndc) {
   float aspect = uResolution.x / uResolution.y;
+  if (uPilot > 0.5) return normalize(uLookForward + ndc.x * aspect * uTanHalfFov * uLookRight + ndc.y * uTanHalfFov * uLookUp);
   vec2 p = ndc - uShift;
   return normalize(uForward + p.x * aspect * uTanHalfFov * uRight + p.y * uTanHalfFov * uUp);
 }
@@ -652,6 +683,9 @@ void main() {
   if (uDebugMode > 1.5) {
     if (uDebugMode < 2.5) {
       outColor = vec4(encode16(centre.deflection / PI).xy, centre.status == 1.0 ? 1.0 : (centre.status == 0.0 ? 0.0 : 0.5), 1.0);
+    } else if (uDebugMode > 5.5) {
+      // mode 6: the frequency-shift factor g of the first disk hit (÷ 8)
+      outColor = vec4(encode16(centre.firstDiskG >= 0.0 ? centre.firstDiskG / 8.0 : 0.0).xy, centre.firstDiskG >= 0.0 ? 1.0 : 0.0, 1.0);
     } else if (uDebugMode > 4.5) {
       // mode 5: the azimuth of the first disk hit, as a fraction of a turn
       outColor = vec4(encode16(fract(centre.firstDiskAz / (2.0 * PI))).xy, centre.firstDiskR >= 0.0 ? 1.0 : 0.0, 1.0);

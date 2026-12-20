@@ -168,3 +168,23 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 **Not done.** See `TASKS.md` §2g: light-travel delay and redshift of the markers, hydrodynamics of a disruption (48 non-interacting fragments), markers smaller than about one voxel, anything beyond 80 M, bodies surviving a change of the hole, a many-body performance measurement, other GPUs.
 
 **Next.** Milestone 08 (cinematic mode) waits for your go-ahead.
+
+## 2026-12-21 — Milestone 08 (Cinematic: flying a shuttle)
+
+**Scope.** You asked for a cinematic, gamified first-person experience, then that it should feel like sitting in a control room looking out through the glass, then (with five reference pictures) "an actual space shuttle … that the user can control … or switch from third to first person". Decisions P-27 – P-30.
+
+**A moving observer inside the ray tracer (P-27) — a major architectural addition.** The pilot is the ZAMO at the ship's position, boosted by the ship's velocity. The shader maps each pixel's direction to the ZAMO's by the Lorentz boost, scales the pixel footprint and the disk's frequency shift by the Doppler factor, and leaves the integrator alone (still one `traceView` call site). The CPU twin is `zamoRayDirection`. The GPU picture agrees with the float64 tracer plus the boost to 1.1·10⁻³ M in radius and 0.003° in azimuth over 176 rays; reversing β in the shader on purpose is caught. The sky's beaming is a visible approximation (P-29), the disk's shift is exact.
+
+**The ship, the missions, the tour (P-28).** The ship is a Kerr geodesic with burns (velocity addition; fuel is a rapidity budget, a burn costs atanh of its Δv in any direction; the speed is capped at 0.99999 c). Clocks run in the ship's proper time; the distant clock, disk and experiments follow coordinate time. The run ends at r₊ + 0.01 M (nothing is drawn inside the horizon). Five missions (free flight, the dive, the ISCO, the time debt, the edge) and a scripted descent with captions that hands over the controls on request.
+
+**What the tests found.** (1) The first GPU test mixed three `sampleDebug` reads while the ship kept coasting at 0.6 c; the test now pauses and reads everything in one call. (2) Free flight never ended at the horizon (it only faded to black); free flight now ends at the horizon or when lost, and ignores the tide only. (3) The tour's first start plunged or started too far away; swept the speed: r = 34 M, 0.445 of circular speed gives a periapsis of 2.26 M (0.44 gives 2.13, 0.43 or less plunges), and a unit test now asserts a periapsis of 2.0–2.32 M and no plunge.
+
+**Your reference pictures, and a change of direction.** My first cockpit was CSS: a dark frame over the picture. It did not look like a shuttle. I replaced it with real 3D geometry: a second Three.js scene (`rendering/ship/`) drawn over the finished picture after the depth buffer is cleared (the renderer now has `depth: true`; P-30). The cockpit has canopy struts, roof panels, a dashboard with three screens that show the real readings, consoles and two seats; the shuttle has a lofted fuselage, swept wings, canted fins, a canopy, light strips and two engines whose plumes grow with thrust. **V switches between the first-person cockpit and the chase view**, where the camera follows the ship's attitude with a 0.22 s lag so that turns are visible; G now faces the velocity. I tuned the dimensions by looking at them in the browser (the first views had the screens half under the dash, the plumes pointing the wrong way, and the hull too dark to read). The shapes are my own simple interpretation of your pictures, not copies of them, and no reference image is in the repository.
+
+**Sound (Q-05).** Procedural Web Audio (a drone, wind, an engine), no assets. Nobody has listened to it.
+
+**Verified.** `tsc` clean · Vitest 330 / 330 (27 files) · build JS 1 015.8 kB (287.8 kB gzip) · Playwright: **104 passed, 1 skipped (the opt-in capture spec), 0 failed in 14.1 min**. See `TESTING.md` §2 for the measurements.
+
+**Not done.** See `TASKS.md` §2h: nothing is drawn from inside the horizon; the sky's beaming is approximate; a thin band at the shadow's edge is approximate for a pilot in the photon region at non-zero spin; the ship is not lensed and is simple procedural art; the missions' fuel budgets are not proved by a full play-through; touch controls, gamepad, saved scores; the sound has not been heard; one GPU / driver only.
+
+**Next.** Milestone 09 (optimisation and release) waits for your go-ahead.

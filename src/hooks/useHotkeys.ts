@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { CAMERA_PRESETS } from '../camera/CameraPresets';
 import { useSimulationController } from '../app/providers/SimulationProvider';
 import { simulationStore } from '../stores/simulationStore';
+import { flightStore } from '../stores/flightStore';
 import { uiStore } from '../stores/uiStore';
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -19,6 +20,17 @@ export function useHotkeys(): void {
       const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
       const sim = simulationStore.getState();
       const ui = uiStore.getState();
+
+      // Fly mode: the pilot's own keys are handled by the flight controller; only these belong to the page.
+      if (ui.mode === 'flight') {
+        if (e.key === 'Escape') {
+          if (ui.settingsOpen) ui.setSettingsOpen(false);
+          else if (flightStore.getState().phase === 'menu') ui.setMode('observatory');
+          else controller?.flight.end();
+        } else if (e.key === 'h' || e.key === 'H') ui.toggleInterfaceHidden();
+        else if ((e.key === 'f' || e.key === 'F') && flightStore.getState().phase === 'menu') ui.setMode('observatory');
+        return;
+      }
 
       switch (e.key) {
         case ' ':
@@ -56,6 +68,10 @@ export function useHotkeys(): void {
         case 'e':
         case 'E':
           ui.setMode(ui.mode === 'experiments' ? 'observatory' : 'experiments');
+          return;
+        case 'f':
+        case 'F':
+          ui.setMode('flight');
           return;
         case 'Escape':
           if (ui.settingsOpen) ui.setSettingsOpen(false);

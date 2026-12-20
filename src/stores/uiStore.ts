@@ -1,7 +1,7 @@
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 
-export type AppMode = 'observatory' | 'experiments' | 'physics';
+export type AppMode = 'observatory' | 'experiments' | 'physics' | 'flight';
 
 export interface UiStoreState {
   mode: AppMode;

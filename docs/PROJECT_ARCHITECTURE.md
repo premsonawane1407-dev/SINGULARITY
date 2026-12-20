@@ -49,18 +49,21 @@ Quality presets only change the render resolution scale and DPR cap in Milestone
 src/
   main.tsx, app/            App, StrictMode, SimulationProvider, ObservatoryLayout, styles.css
   components/               controls/ (Slider, Toggle, Segmented, Tabs, LockedRow, IconButton, icons)
-                            interface/ (TopBar, PhysicsBadge)  panels/ (Info, Controls, ColourTab, ToolsTab, ExperimentsPanel, BottomBar)
+                            interface/ (TopBar, PhysicsBadge)  flight/ (FlightLayer: menu, HUD, view chip, result)  panels/ (Info, Controls, ColourTab, ToolsTab, ExperimentsPanel, BottomBar)
                             overlays/ (PhysicsPanel, SettingsPopover, StatusOverlay)  ObservatoryCanvas
-  hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, E, Esc, 1–6)
+  hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, E, F, Esc, 1–6; in Fly mode only Esc, H, F — the pilot's keys belong to FlightController)
   stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode),
-                            experimentStore.ts (launcher draft, star radius, readouts of the bodies)
+                            experimentStore.ts (launcher draft, star radius, readouts of the bodies),
+                            flightStore.ts (phase, mission, readouts, captions, HUD markers)
   simulation/               SimulationController, SimulationState (quality budgets, mass presets, spin presets,
                             PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene,
                             kerrFrameData (per-spin disk table / gain / hot spots and per-view shadow table, cached),
-                            experimentFrame (bodies → markers and trails for the volume; colours, brightness, box-size rule)
-  camera/                   CameraController, CameraPresets, orbitMath, viewRay (CPU twin of the shader's pixel→ray code) (+ tests)
+                            experimentFrame (bodies → markers and trails for the volume; colours, brightness, box-size rule),
+                            FlightController (the ship, attitude and controls, mission, landmarks, tour, audio; produces the pilot's frame each frame; no drawing)
+  camera/                   CameraController, CameraPresets, orbitMath, viewRay (CPU twin of the shader's pixel→ray code, including the pilot's aberration) (+ tests)
   rendering/                experimentVolume.ts (96³ RGBA8 emission volume: Gaussian markers, continuous trails, box sizes; + tests), capabilities.ts, colorSchemes.ts (disk colour schemes → 16-stop ramps + legend; + tests), materials/BlackHoleMaterial.ts,
-                            postprocessing/PostPipeline.ts, shaders/{blackhole.vert,blackhole.frag, chunks/{noise,starfield}.glsl, index.ts}
+                            postprocessing/PostPipeline.ts, shaders/{blackhole.vert,blackhole.frag, chunks/{noise,starfield}.glsl, index.ts},
+                            ship/ (ShipOverlay: second scene drawn over the picture with a cleared depth buffer; shuttleModel and cockpitModel: procedural geometry, dashboard screens from the real readings — P-30)
   physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO, Kerr (horizons, ISCO, circular orbits, ZAMO frame, Carter potentials),
                             KerrShadow (Bardeen curve → picture-plane table) (+ tests)
   physics/geodesics/        kerrRay (float64 twin of the shader's Carter / Mino-time tracer + KERR_RAY_SETTINGS shared with the shader),
@@ -71,13 +74,16 @@ src/
                             (test-only independent Hamiltonian integrator), tidal (closed-form Kerr tidal tensor, units), tidalReference (test-only
                             numerical Riemann tensor), pseudoNewtonian (Paczyński–Wiita model), experiment (launch spec, presets, both engines behind
                             one interface, trails, the Experiment manager with disruption into fragments) (+ tests)
+  physics/flight/           observer (aberration, Doppler, velocity addition), ship (Kerr geodesic with burns, fuel, clocks, tide), attitude (look / roll / projection), start (mission start state) (+ tests)
+  game/                     missions (five missions and their rules), landmarks (ergosphere, ISCO, photon region, horizon; the tour) (+ tests)
+  audio/                    flightAudio (procedural Web Audio: drone, wind, engine)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
-tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, rotation, advanced, observatory, colour, interface, capture (opt-in)
+tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, flight, rotation, advanced, observatory, colour, interface, capture (opt-in)
 docs/                       this folder
 ref/                        user's reference images (never bundled)
 ```
-Planned folders that do **not** exist yet (created only when they hold real code): `src/cinematic/`. (The experiments live in `physics/particles/` and the panel; the markers reach the picture through `simulation/experimentFrame` → `BlackHoleScene` → the volume texture the fragment shader samples, P-25.) (Kerr lives in `calculations/`, `geodesics/` and `disk/` next to the Schwarzschild code, and in the one fragment shader: a single integrator serves every spin, P-22.)
+The cinematic mode of Milestone 08 lives in `physics/flight/`, `game/`, `audio/`, `rendering/ship/`, `simulation/FlightController` and `components/flight/` (the picture comes from the same shader, `uPilot`, P-27; the shuttle or cockpit is drawn over it by `ShipOverlay`, P-30). Planned folders that do **not** exist yet: none. (The experiments live in `physics/particles/` and the panel; the markers reach the picture through `simulation/experimentFrame` → `BlackHoleScene` → the volume texture the fragment shader samples, P-25.) (Kerr lives in `calculations/`, `geodesics/` and `disk/` next to the Schwarzschild code, and in the one fragment shader: a single integrator serves every spin, P-22.)
 
 ## 4. Dependency evaluation (decision D-05 + "do not install blindly")
 

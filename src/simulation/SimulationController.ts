@@ -12,7 +12,8 @@ import { experimentStore } from '../stores/experimentStore';
 import { simulationStore } from '../stores/simulationStore';
 import { uiStore } from '../stores/uiStore';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
-import type { DebugMode, ExperimentFrame, FrameInputs } from './BlackHoleScene';
+import { FlightController } from './FlightController';
+import type { DebugMode, ExperimentFrame, FrameInputs, PilotFrame } from './BlackHoleScene';
 import { EXPERIMENT_GAIN, buildExperimentFrame } from './experimentFrame';
 import {
   AUTO_ORBIT_RAD_PER_SIM_SECOND,
@@ -77,6 +78,7 @@ export class SimulationController {
   private readonly resizeObserver: ResizeObserver;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeExperiments: () => void;
+  private readonly unsubscribeUi: () => void;
   private readonly kerr = new KerrFrameData();
 
   private raf = 0;
@@ -95,6 +97,8 @@ export class SimulationController {
   private lastFrameMs = 0;
   private lastFrame: FrameInputs | null = null;
 
+  /** The first-person game: the ship, the pilot's controls and the missions (Milestone 08). */
+  readonly flight: FlightController;
   /** The test bodies launched from the Experiments panel (physics only; drawn through the experiment volume). */
   readonly experiment: Experiment;
   private experimentFrame: ExperimentFrame | null = null;
@@ -146,6 +150,15 @@ export class SimulationController {
     this.resizeObserver.observe(container);
     this.applySize();
 
+    this.flight = new FlightController(this.canvas, this.camera, () => {
+      this.dirty = true;
+    });
+    this.unsubscribeUi = uiStore.subscribe((state, prev) => {
+      if (state.mode === prev.mode) return;
+      if (state.mode === 'flight') this.flight.enterMenu();
+      else if (prev.mode === 'flight') this.flight.end();
+      this.dirty = true;
+    });
     this.unsubscribeExperiments = experimentStore.subscribe((state, prev) => {
       if (state.starRadiusSolar !== prev.starRadiusSolar || state.selectedId !== prev.selectedId) {
         this.syncExperimentWorld();
@@ -247,19 +260,19 @@ export class SimulationController {
 
   /**
    * Diagnostics (tests): draw the frame in a data-encoding debug mode straight to the canvas and read back
-   * pixels. Mode 2 encodes the deflection angle, mode 3 the radius of the first disk-annulus hit, mode 4 the disk flux F/F_max there, mode 5 its azimuth.
+   * pixels. Mode 2 encodes the deflection angle, mode 3 the radius of the first disk-annulus hit, mode 4 the disk flux F/F_max there, mode 5 its azimuth, mode 6 the frequency-shift factor g there (÷ 8).
    * The next normal frame restores the picture.
    */
   sampleDebug(
-    mode: 2 | 3 | 4 | 5,
+    mode: 2 | 3 | 4 | 5 | 6,
     points: ReadonlyArray<{ x: number; y: number }>,
-  ): { pixels: number[][]; width: number; height: number; camera: OrbitState; fovY: number } {
+  ): { pixels: number[][]; width: number; height: number; camera: OrbitState; fovY: number; pilot: PilotFrame | null } {
     const frame = this.buildFrame();
     this.renderer.renderDebug(frame, mode as DebugMode);
     const pixels = this.renderer.readPixels(points);
     this.dirty = true;
     const info = this.renderer.info;
-    return { pixels, width: info.drawingBufferWidth, height: info.drawingBufferHeight, camera: { ...frame.camera }, fovY: frame.fovY };
+    return { pixels, width: info.drawingBufferWidth, height: info.drawingBufferHeight, camera: { ...frame.camera }, fovY: frame.fovY, pilot: frame.pilot ?? null };
   }
 
   /**
@@ -384,6 +397,8 @@ export class SimulationController {
     cancelAnimationFrame(this.raf);
     this.unsubscribe();
     this.unsubscribeExperiments();
+    this.unsubscribeUi();
+    this.flight.dispose();
     this.resizeObserver.disconnect();
     this.camera.dispose();
     this.renderer.dispose();
@@ -401,10 +416,17 @@ export class SimulationController {
 
     const { params } = this.store.getState();
     const simDt = params.paused ? 0 : dt * params.timeScale;
-    this.simTime += simDt;
+    // In a flight the ship owns the clock (its coordinate time, on the disk's scale) and the camera.
+    const flying = this.flight.active;
+    if (flying) {
+      this.flight.update(dt);
+      this.simTime = this.flight.simSeconds;
+    } else {
+      this.simTime += simDt;
+    }
 
     const autoDelta = params.autoOrbit ? simDt * AUTO_ORBIT_RAD_PER_SIM_SECOND : 0;
-    this.camera.update(dt, autoDelta);
+    if (!flying) this.camera.update(dt, autoDelta);
 
     // The test bodies advance with the same clock as the disk; a frame is only needed while one of them is still moving.
     let experimentMoving = false;
@@ -414,9 +436,10 @@ export class SimulationController {
     }
 
     // Nothing moves on screen when the rotation is frozen, so no frame is needed (the GPU idles).
-    const animated = (params.disk && simDt > 0 && params.rotationSpeed > 0) || experimentMoving;
+    const flightMoved = flying && this.flight.consumeChanged();
+    const animated = (params.disk && simDt > 0 && params.rotationSpeed > 0) || experimentMoving || flightMoved;
     let rendered = false;
-    if (!this.contextLost && (this.dirty || this.camera.moved || animated)) {
+    if (!this.contextLost && (this.dirty || (!flying && this.camera.moved) || animated)) {
       this.renderNow();
       rendered = true;
     }
@@ -430,12 +453,14 @@ export class SimulationController {
 
   private buildFrame(): FrameInputs {
     const { params } = this.store.getState();
-    const cam = this.camera.state;
+    const flight = this.flight.active ? this.flight.frame() : null;
+    const cam = flight ? flight.camera : this.camera.state;
     const disk = this.kerr.diskFor(params.spin);
     const shadow = this.kerr.shadowFor(cam, params.spin);
     return {
       camera: cam,
-      fovY: (FOV_Y_DEGREES * Math.PI) / 180,
+      fovY: flight ? flight.fovY : (FOV_Y_DEGREES * Math.PI) / 180,
+      pilot: flight ? flight.pilot : null,
       shadowAngle: shadow.mean,
       spin: params.spin,
       shadowTable: shadow.table,
@@ -471,7 +496,7 @@ export class SimulationController {
   private renderNow(): void {
     const { params } = this.store.getState();
     const frame = this.buildFrame();
-    this.renderer.render(frame, params.exposure);
+    this.renderer.render(frame, params.exposure, this.flight.active ? this.flight.overlayFrame() : null);
     this.lastFrame = frame;
     this.dirty = false;
     if (this.canvas.dataset['ready'] !== 'true') this.canvas.dataset['ready'] = 'true';
