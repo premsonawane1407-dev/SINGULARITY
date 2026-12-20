@@ -1,0 +1,125 @@
+# Rendering Research
+
+_Purpose: decide **how** the black hole is drawn, with the trade-offs written down before the ray-tracing engine (Milestone 03) is built. Items marked **[measured]** were measured on this machine in Milestone 01; everything else is analysis or literature and is marked **[estimate]**, **[literature]** or **[to decide]**. Companion documents: `PHYSICS_SPECIFICATION.md` (equations, validation matrix), `REFERENCE_STUDY.md` (what other projects do), `PROJECT_ARCHITECTURE.md`._
+
+## 1. What has to be drawn
+
+For every pixel: start a light ray at the camera, follow it backwards through curved spacetime, and decide what it hits first.
+
+| Outcome | Appearance |
+|---|---|
+| Falls through the horizon | exactly black (the shadow) |
+| Crosses the equatorial disk | disk emission, shifted in frequency and brightness (g-factor) |
+| Crosses it a second, third … time | the secondary (lower arc), tertiary … images; they pile up into the **photon ring** |
+| Escapes to infinity | the background sky, in a deflected direction (lensing, Einstein ring) |
+
+The reference image (`ref/1.webp`, edge-on emerald disk with a tall arch and a thin lower arc) is exactly the n = 0 / n = 1 image structure of this table, so **the target look and the physically correct method coincide**. A cheaper method that cannot make the second image would be a different picture, not a cheaper version of this one (decision C-06: the lower arc is never a mirrored copy).
+
+## 2. Candidate approaches
+
+| # | Approach | Idea | Gets right | Gets wrong / cost | Verdict |
+|---|---|---|---|---|---|
+| A | Ordinary 3D scene (sphere, disk mesh, particles) | Rasterise, add glow | Cheap, familiar | No lensing at all; the lower arc has to be faked. Rejected by D-02 | **Reject** |
+| B | Screen-space "lens" post effect | Re-sample the rendered image around the hole with an offset ≈ 4M/b | Looks plausible for the main arch, trivial | Weak-field only; no Einstein ring from behind, no multiple images, no photon ring, wrong near b_c; the disk behind the hole cannot be seen. Used by several demos | **Reject as final**; acceptable only as a clearly labelled stop-gap |
+| C | Per-pixel geodesic integration in the fragment shader | Integrate each ray with RK4 / symplectic steps | Everything in §1, any observer position, extends to Kerr | Cost ∝ pixels × steps; float32 precision near b_c; shader compile time | **Chosen** (D-02, D-03) |
+| D | Precomputed lookup tables + beam tracing (Bruneton 2020) | Tabulate Schwarzschild deflection and ray bundles; filter by ray-bundle shape | Fast, excellent anti-aliasing, no steps in the pixel shader | Schwarzschild only, large tables, more complex pre-pass; BSD-3 code to study, not copy | **Study** for M05 filtering; keep as an optimisation option |
+| E | Hybrid: planar Schwarzschild integration + 1-D deflection table | All Schwarzschild rays lie in one plane, so one scalar table b → Δφ plus disk crossings suffice | Very fast, exactly the physics of C | Tables must be validated against C; gives no Kerr | **Option for M09** if C is too slow on weak GPUs |
+| F | Compute (WebGPU) path | Same as C with compute shaders | More flexible | WebGPU must not be mandatory (D-03) | **Not now** |
+
+**Decision proposal (for the review gate):** build **C** first, in two stages — a Schwarzschild planar integrator (M03) and the disk/ring pipeline (M02 visuals, M05 physics) — then profile. Keep **E** as a drop-in replacement of the inner integration loop, and **D**'s filtering ideas for anti-aliasing. This does not change any confirmed decision.
+
+## 3. Pipeline for the geodesic renderer (Milestones 03 → 05)
+
+```
+uniforms: camera pose (position, basis), fov, lens shift, M-scaled disk parameters, time
+vertex:   one full-screen triangle (no vertex buffers)                       [implemented M01]
+fragment: 1. build the view ray in the camera's local frame                  [implemented M01]
+          2. aberrate (only for moving cameras, M08)
+          3. integrate the null geodesic in steps, N_max steps
+             a. each step: test r < r_h (captured), r > r_far (escaped), y changes sign (disk plane)
+             b. at a disk crossing: interpolate the crossing, if r_in < r < r_out accumulate emission
+          4. escaped: look up the sky in the *final* direction (starfield / nebula)
+          5. write linear HDR radiance to a half-float target
+post:     bloom (M02/M05), tone mapping + output (implemented as ACES; see §7)
+```
+The material, the shader chunks and the post pipeline in `src/rendering/` already follow this structure; step 3 is the only part that is missing. The analytic shadow in M01 is the exact answer to step 3 for "did the ray end up on the horizon?", which is why it is kept as a validation oracle after M03 (V-09).
+
+### 3.1 Why planar integration
+In Schwarzschild a ray stays in the plane through the origin spanned by its start position and initial direction. The shader can therefore integrate a 2-D orbit `u(φ)` (Binet: `u'' = −u + 3Mu²`) or the equivalent Cartesian acceleration `−3M h² x / r⁵` and then rotate the result back; no angle singularities at the poles, and the same loop works for any camera orientation. Kerr breaks planarity (M06); the loop will then integrate the Hamiltonian or Mino-time system in 3-D.
+
+### 3.2 Disk plane crossings
+Detect `y_k · y_{k+1} < 0` between steps, then linear interpolation (or one Newton step on the cubic Hermite segment) for the crossing point. A fixed step in φ is *not* enough near b_c where the ray winds around many times; step size must shrink as r → 3M (rule of thumb: Δφ ≤ 0.05 rad, Δφ ≤ 0.01 near r ∈ [2.8, 3.4] M — **[to decide]** by experiment against the CPU reference, V-06/V-07).
+
+### 3.3 Higher-order images
+Count crossings. n = 0 is the primary image, n = 1 the secondary (the lower arc in `ref/1.webp`), n ≥ 2 the photon-ring sub-images. For Schwarzschild each successive image is demagnified by ≈ e^{−π} ≈ 1/23.1 (the Lyapunov exponent of the photon orbit, Johnson et al. 2020 **[literature]**), so beyond n = 2 they are far below one pixel and only matter as a brightness ring. Plan: integrate up to n = 2 explicitly (+ analytic ring brightness approximation, labelled), compare against the high-order CPU result.
+
+### 3.4 As implemented (Milestones 02–03, 2026-12-20)
+
+- **Approach C is in use** (per-pixel integration in the fragment shader). It was built on your request for the ring and glow; the approval question from the review gate is therefore *answered by use* but still open for your confirmation.
+- Planar Binet integration with classical RK4 in φ; step Δφ = min(0.05, 0.25·u/|u′|); steps are cut to land **exactly** on the disk-plane crossings φ_c + kπ (no interpolation error). Escape is declared when an outward ray reaches r = 200 M and its exit direction is extrapolated analytically; rays that exhaust the step budget (160 / 224 / 320 / 448 by quality) are drawn black.
+- Higher-order images are **not** special-cased: the integrator simply follows the ray, so the secondary arc and the photon ring (n ≥ 1) appear as real images, limited by the step budget and by pixel size (a ring image is ≈ e^−π thinner per half-turn). Rays within 5 % of b_c are supersampled 5× to stop the ring from dotting.
+- The GLSL and the TypeScript reference (`src/physics/geodesics/schwarzschildRay.ts`) share the constants (injected as `#define`s) and are compared pixel by pixel in the browser tests (§ V-06 in the physics specification).
+- The deferred decision *"approximate the photon ring analytically"* was **not needed**: nothing in the picture is an analytic approximation of the ring.
+
+## 4. Numerical precision on WebGL2 **[estimate, to be measured in M03]**
+
+- WebGL2 / GLSL ES 3.00 `highp float` is 32-bit IEEE-ish (relative error ≈ 6 × 10⁻⁸). No float64 on the GPU in WebGL2.
+- Rays with b close to b_c wind around the photon sphere; the error grows with the number of windings (≈ Lyapunov exponent π per half-orbit). Expect a floor on how thin a ring can be resolved; **quantify it** by running the same ray in float32 emulation on the CPU (`Math.fround` arithmetic) and in float64.
+- Keep world quantities in units of M (D-P-01) so magnitudes stay near 1–10³; avoid squaring huge distances (the default camera is at 60 M, the maximum at 600 M).
+- Prefer formulations without catastrophic cancellation: use `u = 1/r` and `(1 − 2Mu)` carefully; avoid `acos` near ±1.
+- RK4 with a step controlled by curvature is **[estimate]** about 8–10× cheaper than a high-order method at the same visual accuracy but must pass V-05…V-09.
+
+## 5. Anti-aliasing and image quality
+
+1. **Analytic edges (implemented M01):** the shadow edge uses a smoothstep whose width is one pixel in angle; no supersampling needed.
+2. **Ray differentials** (cheap approximation): integrate two neighbouring rays (or use the Jacobian from the table in approach D) and filter the sky/disk lookup over the footprint. Needed when lensing magnifies/minifies a region (near the Einstein ring and photon ring). Bruneton's beam-tracing is the high-quality reference **[literature]**.
+3. **Progressive accumulation when still:** when the camera and time are frozen, accumulate jittered frames into a float target and display the running average. Free quality on a paused scene; the idle path (no redraw while nothing changes) already exists.
+4. **Stars:** point sources under lensing become arcs. Procedural stars must be evaluated from the *deflected direction* with filtering, otherwise they shimmer. The M01 shell-based starfield (`abs(radius − scale) > 1 → skip`) was built so that this later step only changes the direction, not the star function.
+5. **Temporal AA is avoided** (ghosting on a continuously changing, strongly non-linear scene).
+
+## 6. Compile time and driver risks **[measured on this machine, to be repeated elsewhere]**
+
+- On Windows, browsers translate GLSL through ANGLE to Direct3D 11 (HLSL). Long loops with heavy bodies can be **unrolled** and take many seconds to compile or fail with "loop unrolling" errors on some drivers.
+- Mitigations designed in: loop bounds from a single `const int`, `#pragma optimize(on)` avoided, branches moved out of the loop where possible, shader built once at start (`compileAsync` warm-up with `KHR_parallel_shader_compile` where present), a visible "Compiling…" state (implemented), and a clear error card if the build fails (implemented).
+- M01 shader (starfield + analytic shadow): compiles quickly; frame time ≈ 6 ms at 1224×765 on the AMD integrated GPU through Chromium/ANGLE.
+- **M02/M03 integrator [measured]:** compiles in a few seconds through ANGLE/D3D11 with a single `for` loop (bound 512). **A first version that called the integrator from five separate places made the page wait > 30 s for the shader to build** (the compiler duplicated the loop); the five-sample supersampling now loops over one call site. Frame time at the default `medium` quality (1088×612): default view 9 ms, face-on 8 ms, close-up 13–15 ms, with bloom and the glass interface on. Not yet measured on the NVIDIA GPU, on other browsers, on phones.
+
+## 7. Colour pipeline
+
+- Render in **linear half-float HDR** targets, tone-map once at the end (implemented: `EffectComposer → RenderPass → OutputPass`, ACES Filmic, exposure uniform).
+- Known issue to evaluate in M02 **[to decide]**: ACES applies a hue skew that pushes saturated emerald toward cyan/white at high intensity. Candidates: Khronos PBR Neutral, AgX, or a custom filmic curve; judge on the reference palette (D-10, D-11) rather than on theory.
+- The disk's *physical* colour (blackbody ∝ g·T) is orange/white; the emerald palette is an **artistic transfer function** applied to the observed temperature. It is switchable and labelled in the UI (PHYSICS_SPECIFICATION §4), so the picture never claims to be a true-colour rendering.
+- Bloom is treated as a **camera/eye effect** (scattering in the lens), tuned conservatively, and can be switched off; it never carries physical information.
+
+## 8. Performance plan
+
+Budget for the future integrator (**[estimate]**, to be replaced by measurements in M03):
+
+| Quantity | Value |
+|---|---|
+| Pixels (1080p at scale 1.0) | 2.07 M |
+| Steps per ray (typical / worst) | ~96 / 256 |
+| Cost per step (RK4, planar) | ≈ 100–150 flops |
+| Work per frame | ≈ 2.07 M × 96 × 125 ≈ 25 GFLOP |
+| Ideal time on a ~6 TFLOP/s laptop GPU | ≈ 4 ms; realistically 3–5× that |
+
+Levers, in order of preference (none of them silently lowers physical accuracy; the UI states what each changes):
+1. Resolution scale and DPR cap (**implemented** M01; the only cost today).
+2. Early termination: captured rays stop at r < r_h; escaped rays stop at r > r_far and use the analytic asymptotic direction.
+3. Adaptive step size (fewer steps far from the hole).
+4. Quality preset changes the step cap and the number of images (n ≤ 1 / 2 / 3) — M03.
+5. Idle rendering (**implemented**): no frames while nothing changes.
+6. Option E (lookup table) for low-end GPUs — M09.
+
+Targets (D-14): 60 fps on a mid-range discrete GPU, 30 fps floor on integrated GPUs by lowering resolution; report software rendering explicitly (**implemented** detection and warning).
+
+## 9. Open points to settle at the review gate
+
+1. Approve **approach C with later E/D options** (§2).
+2. Approve integrating up to **n = 2 explicitly** and approximating higher orders (labelled), vs. spending more steps for more rings.
+3. Tone mapper: keep ACES until M02, then decide by looking at the reference palette (§7).
+4. Whether the first lensed picture (M02) should include the **labelled approximation** of the photon ring, or wait for real integration in M03 (C-05 allows either).
+
+## 10. References
+
+See `REFERENCE_STUDY.md` §6 for the full source table with Verified/Cited status. Used here: James et al. 2015 (arXiv:1502.03808, verified); Bruneton 2020 (arXiv:2010.08735, verified); Luminet 1979 (cited); Johnson et al., *Universal interferometric signatures of a black hole's photon ring*, Sci. Adv. 6, eaaz1310 (2020) (cited); Bozza et al. 2001 (cited).

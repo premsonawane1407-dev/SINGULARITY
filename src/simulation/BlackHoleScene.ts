@@ -1,0 +1,114 @@
+import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene } from 'three';
+import { orbitBasis, orbitPosition, type OrbitState } from '../camera/orbitMath';
+import { COLOR_SCHEMES, type ColorSchemeId } from '../rendering/colorSchemes';
+import { BlackHoleMaterial, type ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
+
+/** Debug read-back modes of the shader (0 = normal picture). */
+export type DebugMode = 0 | 1 | 2 | 3;
+
+export interface DiskFrame {
+  enabled: boolean;
+  /** Inner and outer radius, M. */
+  innerRadius: number;
+  outerRadius: number;
+  /** Colour-temperature scale (1 = the model's nominal temperature). */
+  temperature: number;
+  brightness: number;
+  /** Exponent applied to the frequency-shift factor g (1 = physical, < 1 = damped for legibility). */
+  doppler: number;
+  /** Visual rotation speed multiplier (not physical time). */
+  spin: number;
+  colorScheme: ColorSchemeId;
+}
+
+/** Everything the scene needs to draw one frame. Plain data: no store, no DOM, no physics imports. */
+export interface FrameInputs {
+  camera: Readonly<OrbitState>;
+  /** Vertical field of view, radians. */
+  fovY: number;
+  /** Analytic shadow angular radius for the current camera distance, radians. */
+  shadowAngle: number;
+  starfield: boolean;
+  /** true = integrate Schwarzschild geodesics; false = straight rays through flat space. */
+  lensing: boolean;
+  /** Integration step budget per ray. */
+  maxSteps: number;
+  disk: DiskFrame;
+  overlays: { rings: boolean; critical: boolean };
+  /** Simulation seconds (drives the disk rotation). */
+  time: number;
+  /** Bloom strength; 0 disables the pass. */
+  glow: number;
+  /** Diagnostics only: replace the sky by a flat grey so tests can measure the shadow edge. */
+  debugFlatSky?: boolean;
+  debugMode?: DebugMode;
+}
+
+/**
+ * The scene graph: one full-screen triangle carrying the ray-tracing material, viewed through a
+ * trivial orthographic camera. The "real" camera is the orbit state fed to the shader.
+ */
+export class BlackHoleScene {
+  readonly scene = new Scene();
+  /** Only used to satisfy the renderer; the geometry is already in clip space. */
+  readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  readonly material: BlackHoleMaterial;
+  private readonly geometry = new BufferGeometry();
+  private readonly mesh: Mesh;
+
+  constructor(constants: ShaderConstants) {
+    this.material = new BlackHoleMaterial(constants);
+    this.geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.mesh = new Mesh(this.geometry, this.material);
+    this.mesh.frustumCulled = false;
+    this.scene.add(this.mesh);
+  }
+
+  setResolution(width: number, height: number): void {
+    this.material.uniforms.uResolution.value.set(width, height);
+  }
+
+  update(frame: FrameInputs): void {
+    const u = this.material.uniforms;
+    const pos = orbitPosition(frame.camera);
+    const { right, up, forward } = orbitBasis(frame.camera);
+    u.uCamPos.value.set(pos.x, pos.y, pos.z);
+    u.uRight.value.set(right.x, right.y, right.z);
+    u.uUp.value.set(up.x, up.y, up.z);
+    u.uForward.value.set(forward.x, forward.y, forward.z);
+    u.uTanHalfFov.value = Math.tan(frame.fovY / 2);
+    u.uShift.value.set(frame.camera.shiftX, frame.camera.shiftY);
+    u.uShadowAngle.value = frame.shadowAngle;
+    u.uStarfield.value = frame.starfield ? 1 : 0;
+    u.uDebugMode.value = frame.debugMode ?? (frame.debugFlatSky ? 1 : 0);
+    u.uLensing.value = frame.lensing ? 1 : 0;
+    u.uMaxSteps.value = frame.maxSteps;
+    u.uDisk.value = frame.disk.enabled ? 1 : 0;
+    u.uDiskRadii.value.set(frame.disk.innerRadius, frame.disk.outerRadius);
+    u.uDiskTemp.value = frame.disk.temperature;
+    u.uDiskBright.value = frame.disk.brightness;
+    u.uDoppler.value = frame.disk.doppler;
+    u.uDiskSpin.value = frame.disk.spin;
+    u.uTime.value = frame.time;
+    u.uOverlayRings.value = frame.overlays.rings ? 1 : 0;
+    u.uOverlayCritical.value = frame.overlays.critical ? 1 : 0;
+    if (frame.disk.colorScheme !== this.uploadedScheme) this.uploadScheme(frame.disk.colorScheme);
+  }
+
+  /** The ramp is built in float64 on the CPU (blackbody integrates a spectrum), so it is uploaded only when the scheme changes. */
+  private uploadedScheme: ColorSchemeId | null = null;
+
+  private uploadScheme(id: ColorSchemeId): void {
+    const scheme = COLOR_SCHEMES[id];
+    const u = this.material.uniforms;
+    scheme.stops().forEach(([r, g, b], i) => u.uRamp.value[i]?.set(r, g, b));
+    u.uRampRange.value.set(scheme.range[0], scheme.range[1]);
+    u.uColorMode.value = scheme.mode;
+    this.uploadedScheme = id;
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    this.material.dispose();
+  }
+}

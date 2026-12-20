@@ -1,0 +1,281 @@
+/*
+ * THE SINGULARITY — observatory interface.
+ * Neutral "liquid glass": translucent, blurred, softly lit panels floating over the black hole.
+ * No coloured accents (the black hole keeps its own palette); amber is reserved for warnings.
+ * No scroll bars are ever drawn (see the global rule below); content is sized to fit instead.
+ */
+
+:root {
+  --bg: #000;
+
+  /* Glass recipe ─ fill + sheen + blur + bevelled edge + soft shadow */
+  --glass-fill: rgba(14, 14, 14, 0.30);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.035) 36%, rgba(255, 255, 255, 0.012) 62%, rgba(255, 255, 255, 0.075) 100%);
+  --glass-blur: blur(26px) saturate(1.5) brightness(0.74);
+  --glass-edge:
+    inset 1.5px 1.5px 0.5px -1px rgba(255, 255, 255, 0.55),
+    inset -1.5px -1.5px 0.5px -1px rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 0 30px rgba(255, 255, 255, 0.035);
+  --glass-shadow: 0 14px 44px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --hover: rgba(255, 255, 255, 0.09);
+  --press: rgba(255, 255, 255, 0.19);
+
+  --text: rgba(255, 255, 255, 0.94);
+  --dim: rgba(255, 255, 255, 0.68);
+  --faint: rgba(255, 255, 255, 0.5);
+
+  --warn: #f2b84b;
+  --danger: #ff7b7b;
+  --radius: 22px;
+  --radius-sm: 12px;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+  color-scheme: dark;
+}
+
+/* No scroll bars of any kind — everything may still scroll with wheel, touch or keys on tiny screens. */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; background: var(--bg); }
+body { font-family: var(--font); color: var(--text); font-size: 13px; line-height: 1.45; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; }
+h1, h2, h3, p, dl, dd, ul, ol { margin: 0; }
+ul, ol { padding-left: 18px; }
+kbd { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 6px; color: var(--dim); background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.3); }
+.mono { font-family: var(--mono); }
+.small { font-size: 11.5px; }
+.dim { color: var(--dim); }
+.warn { color: var(--warn); }
+
+:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.9); outline-offset: 2px; border-radius: 8px; }
+
+/* ── Glass surfaces ─────────────────────────────────────────────────────────────────────────── */
+.panel, .physics-panel, .popover, .bottombar, .status-card, .status-toast, .physics-badge, .show-ui-hint,
+.topbar-actions, .mode-tabs .segmented {
+  background: var(--glass-sheen), var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), var(--glass-shadow);
+  border: 0;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .panel, .physics-panel, .popover, .bottombar, .status-card, .status-toast, .physics-badge, .show-ui-hint,
+  .topbar-actions, .mode-tabs .segmented { background: rgba(22, 22, 24, 0.9); }
+}
+
+/* ── Stage & layers ─────────────────────────────────────────────────────────────────────────── */
+.app { position: fixed; inset: 0; overflow: hidden; background: #000; }
+.stage { position: absolute; inset: 0; }
+.bh-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.bh-canvas:active { cursor: grabbing; }
+.bh-canvas:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: -3px; border-radius: 0; }
+
+.ui-layer { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.25s ease; }
+.ui-layer > * { pointer-events: auto; }
+.ui-layer.is-hidden { opacity: 0; }
+.ui-layer.is-hidden > * { pointer-events: none; }
+
+.show-ui-hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; color: var(--dim); cursor: pointer; font-size: 12px; }
+
+/* ── Top bar ────────────────────────────────────────────────────────────────────────────────── */
+.topbar { position: absolute; top: 0; left: 0; right: 0; height: 62px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 16px; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-text h1 { font-size: 14px; font-weight: 650; letter-spacing: 0.24em; background: linear-gradient(180deg, #fff 20%, rgba(255, 255, 255, 0.62)); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
+.brand-text p { font-size: 10.5px; color: var(--faint); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.topbar-actions { justify-self: end; display: flex; gap: 2px; padding: 4px; border-radius: 16px; }
+.topbar-actions .icon-btn { width: 32px; height: 32px; border-radius: 12px; }
+
+.physics-badge { position: absolute; top: 68px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: background-color 0.15s; }
+.physics-badge:hover { background-color: var(--hover); }
+.badge-note { color: var(--dim); font-size: 11.5px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; }
+.dot-warn { background: var(--warn); box-shadow: 0 0 8px rgba(242, 184, 75, 0.7); }
+.dot-ok { background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.7); }
+.mode-badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.92); }
+.mode-line { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.validity { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; padding: 1px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px; }
+.validity.no { color: var(--warn); box-shadow: inset 0 0 0 1px rgba(242, 184, 75, 0.5); }
+.validity.ok { color: #fff; box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* ── Side panels ────────────────────────────────────────────────────────────────────────────── */
+.panel { position: absolute; top: 76px; width: 296px; max-height: calc(100% - 76px - 92px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); padding: 4px 16px 8px; }
+.panel-left { left: 16px; }
+.panel-right { right: 16px; }
+
+.panel-section { padding: 12px 0 9px; border-bottom: 1px solid var(--line); }
+.panel-section:last-child { border-bottom: 0; }
+.panel-section > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.panel-section h3 { font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); }
+.unit-note { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.panel-note { font-size: 11.5px; color: var(--dim); margin-top: 8px; }
+.panel-note strong { color: #fff; font-weight: 600; }
+
+.readouts { display: grid; gap: 7px; }
+.readout { display: grid; grid-template-columns: 104px 1fr; gap: 8px; align-items: baseline; }
+.readout dt { color: var(--dim); font-size: 12px; }
+.readout dd { display: flex; flex-direction: column; text-align: right; }
+.readout-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.readout-sub { font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* ── Controls ───────────────────────────────────────────────────────────────────────────────── */
+.control { padding: 6px 0; }
+.control-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+.control-head label, .control-head > span:first-child { color: var(--dim); font-size: 12px; }
+.control-value { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; }
+.control-hint { margin-top: 5px; font-size: 11px; color: var(--faint); }
+.control-toggle .control-head { margin-bottom: 0; }
+
+.slider { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; margin: 0; }
+.slider::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(to right, rgba(255, 255, 255, 0.88) var(--fill, 0%), rgba(255, 255, 255, 0.16) var(--fill, 0%)); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.35); }
+.slider::-moz-range-track { height: 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); }
+.slider::-moz-range-progress { height: 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.88); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, rgba(235, 238, 242, 0.92)); border: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 -2px 3px rgba(0, 0, 0, 0.12); }
+.slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
+.slider:focus-visible { outline-offset: 4px; }
+
+.switch { position: relative; width: 38px; height: 22px; border-radius: 999px; border: 0; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 3px rgba(0, 0, 0, 0.45); cursor: pointer; padding: 0; transition: background 0.18s; }
+.switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #dfe2e7); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); transition: transform 0.18s cubic-bezier(0.3, 0.8, 0.3, 1); }
+.switch.is-on { background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 1px 3px rgba(0, 0, 0, 0.2); }
+.switch.is-on .switch-knob { transform: translateX(16px); }
+.switch:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.segmented { display: flex; padding: 3px; gap: 2px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 3px rgba(0, 0, 0, 0.4); }
+.segmented button { flex: 1; padding: 5px 10px; border: 0; border-radius: 11px; background: transparent; color: var(--dim); cursor: pointer; font-size: 12px; white-space: nowrap; transition: background-color 0.15s, color 0.15s; }
+.segmented button:hover { color: #fff; background: var(--hover); }
+.segmented button.is-active { background: var(--press); color: #fff; box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.13), 0 2px 8px rgba(0, 0, 0, 0.35); }
+.segmented-compact button { padding: 5px 8px; font-variant-numeric: tabular-nums; }
+.mode-tabs .segmented { padding: 4px; border-radius: 16px; }
+.mode-tabs .segmented button { padding: 6px 14px; }
+
+.icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 13px; border: 0; background: transparent; color: var(--dim); cursor: pointer; transition: color 0.15s, background-color 0.15s; }
+.icon-btn:hover { color: #fff; background: var(--hover); }
+.icon-btn.is-active { color: #fff; background: var(--press); box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 0; font-size: 11.5px; color: var(--dim); background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--line); }
+.chip-button { cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+.chip-button:hover { color: #fff; background: var(--hover); }
+.chip-button.is-active { color: #fff; background: var(--press); box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.kind-tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+.legend-bar { height: 12px; margin: 8px 0 3px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.legend-caps { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--faint); }
+.colour-about { margin-top: 9px; font-size: 11.5px; line-height: 1.45; color: var(--dim); }
+.colour-about.mono { font-family: var(--mono); font-size: 10.5px; }
+.colour-about.warn { color: var(--warn); }
+.chip-locked { font-family: var(--mono); font-size: 10px; color: var(--faint); padding: 1px 8px; }
+
+/* Controls that arrive in a later milestone: one quiet row each, never a dead slider. */
+.locked-list { list-style: none; padding: 0; display: grid; gap: 1px; }
+.locked-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 12px; color: var(--faint); }
+
+/* ── Bottom bar ─────────────────────────────────────────────────────────────────────────────── */
+.bottombar { position: absolute; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; padding: 8px 14px; border-radius: 26px; }
+.bar-group { display: flex; align-items: center; gap: 8px; }
+.bar-presets { gap: 3px; flex-wrap: wrap; justify-content: center; }
+.preset-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 12px; border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 12px; white-space: nowrap; transition: background-color 0.15s, color 0.15s; }
+.preset-btn:hover { color: #fff; background: var(--hover); }
+.clock { font-family: var(--mono); font-size: 11.5px; color: var(--dim); min-width: 74px; font-variant-numeric: tabular-nums; }
+.perf { display: flex; flex-direction: column; align-items: flex-end; min-width: 124px; font-family: var(--mono); font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.perf-sub { font-size: 10px; color: var(--faint); }
+.perf-warn { color: var(--warn); }
+
+/* ── Physics mode panel ─────────────────────────────────────────────────────────────────────── */
+.physics-panel { position: absolute; top: 106px; right: 16px; width: min(640px, calc(100% - 32px - 296px - 16px)); max-height: calc(100% - 106px - 92px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); padding: 16px 20px 18px; }
+.physics-panel > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+.physics-panel h2 { font-size: 17px; font-weight: 600; }
+.physics-panel h3 { margin: 14px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.physics-panel .tabs { margin: 12px 0 4px; }
+.physics-panel [role='tabpanel'] { padding-top: 6px; }
+.eyebrow { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); margin-bottom: 2px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.two-col li { margin-bottom: 4px; color: var(--dim); font-size: 12px; }
+.not-computed li { color: #f0cf94; }
+.phys-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.phys-table th { text-align: left; font-weight: 500; color: var(--faint); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.phys-table td { padding: 5px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.roadmap { list-style: none; padding: 0; display: grid; gap: 6px; }
+.roadmap li { display: flex; justify-content: space-between; padding: 6px 12px; border-radius: 12px; color: var(--dim); font-size: 12px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--line); }
+.roadmap li.is-current { background: var(--press); color: #fff; box-shadow: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+
+/* ── Settings, status ───────────────────────────────────────────────────────────────────────── */
+.popover { position: absolute; top: 62px; right: 16px; width: 348px; max-height: calc(100% - 62px - 92px); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius); padding: 14px 18px 16px; z-index: 5; }
+.popover h2 { font-size: 14px; margin-bottom: 6px; }
+.popover-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.popover-section h3 { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); margin-bottom: 6px; }
+.shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
+.shortcuts > div { display: flex; flex-direction: column; min-width: 0; }
+.shortcuts dt { font-family: var(--mono); font-size: 11px; color: #fff; }
+.shortcuts dd { color: var(--dim); font-size: 11px; }
+
+.status-toast { position: absolute; top: 72px; left: 0; right: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); text-align: center; padding: 7px 16px; border-radius: 999px; color: var(--dim); z-index: 6; }
+.status-toast.warn { color: var(--warn); }
+.status-card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 24px 26px; border-radius: 28px; z-index: 7; }
+.status-card h2 { font-size: 17px; margin-bottom: 8px; }
+.status-card p { color: var(--dim); margin-bottom: 10px; }
+.status-card li { color: var(--dim); margin-bottom: 4px; }
+
+/* Two-row bottom bar on medium widths needs more room underneath. */
+@media (max-width: 1180px) {
+  .panel { max-height: calc(100% - 76px - 134px); }
+  .physics-panel { max-height: calc(100% - 106px - 134px); }
+}
+
+/* ── Short screens: trade explanation for fit, so panels do not need to scroll ─────────────── */
+@media (max-height: 800px) {
+  .panel { padding: 2px 14px 4px; }
+  .panel-section { padding: 9px 0 7px; }
+  .panel-note, .control-hint { display: none; }
+  .readouts { gap: 5px; }
+  .physics-panel { padding: 12px 18px 14px; }
+}
+
+/* ── Small screens: panels become drawers, one at a time ────────────────────────────────────── */
+@media (max-width: 720px) {
+  .topbar { padding: 0 8px; }
+  .brand { gap: 6px; }
+  .brand-text h1 { font-size: 11px; letter-spacing: 0.12em; }
+  .mode-tabs .segmented { padding: 3px; }
+  .mode-tabs .segmented button { padding: 5px 8px; font-size: 11px; }
+  .topbar-actions { padding: 3px; }
+  .topbar-actions .icon-btn { width: 28px; height: 28px; }
+  /* Six presets in a 3×2 grid: every one is visible and tappable, and nothing scrolls sideways (D-20). */
+  .bar-presets { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; gap: 2px; }
+  .bar-presets .preset-btn { justify-content: center; padding: 6px 4px; }
+  .physics-badge { max-width: calc(100% - 16px); }
+  /* Phones: trade the explanatory lines for fit, so no drawer needs to scroll (the full text stays in the Physics panel). */
+  .panel-note, .control-hint { display: none; }
+  .panel-section { padding: 9px 0 7px; }
+}
+
+/* Phones: keep only the logo mark visible; the title stays available to screen readers. */
+@media (max-width: 560px) {
+  .brand-text h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+@media (max-width: 979px) {
+  .brand-text p { display: none; }
+  .topbar { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .panel, .physics-panel { left: 8px; right: 8px; width: auto; top: 106px; max-height: calc(100% - 106px - 150px); }
+  .physics-panel { padding: 12px 14px; }
+  .two-col { grid-template-columns: 1fr; }
+  .bottombar { left: 8px; right: 8px; bottom: 8px; margin-inline: 0; width: auto; max-width: none; border-radius: 22px; gap: 6px 10px; }
+  .preset-btn kbd { display: none; }
+  .perf { min-width: 0; }
+  .popover { right: 8px; left: 8px; width: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* High-contrast / forced-colours users get plain, opaque surfaces. */
+@media (forced-colors: active) {
+  .panel, .physics-panel, .popover, .bottombar, .status-card, .status-toast, .physics-badge, .show-ui-hint,
+  .topbar-actions, .mode-tabs .segmented { background: Canvas; border: 1px solid CanvasText; backdrop-filter: none; }
+}

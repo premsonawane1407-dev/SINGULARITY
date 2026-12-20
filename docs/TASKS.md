@@ -1,0 +1,115 @@
+# Task Tracker
+
+**Statuses:** `Not started` · `In progress` · `Blocked` · `Completed` (implemented and seen working) · `Verified` (an automated test passes and is named). Nothing is `Verified` without a named passing test. _Updated 2026-12-20._
+
+## 1. Milestones
+
+| # | Milestone | Status | Notes |
+|---|---|---|---|
+| 01 | Foundation | **Completed — awaiting your review (gate D-17)** | Items below. Not marked "closed" until you review. |
+| 02 | Initial black hole (disk, glow) | **Completed — awaiting your review** | Built on your request for the ring and glow; skipped the "approximation" step and used real geodesics (P-09). Items in §2b |
+| 03 | Schwarzschild physics (null geodesics, lensing, validation V-05…V-09) | **Completed — awaiting your review** | Approach C is in use; physics mode is `partly validated` (the disk look is a model). Items in §2b |
+| 04 | Interactive observatory (orbit/zoom/pan, presets, parameter controls, time controls — **master roadmap wording**) | **Completed — awaiting your review** | Most of it already existed from 01–03; what was missing is added (overlays, disk size, shareable links, image export, reset, hotkeys). Items in §2c. _Earlier wording "annotations, overlays, shareable state" was my own label; annotations belong to Milestone 08 (see P-13)._ |
+| 05 | Advanced rendering (disk physics, redshift/Doppler, higher-order rings, filtering) | Not started | |
+| 06 | Kerr | Not started | Only after a validated Schwarzschild |
+| 07 | Experiments (test particles, tidal forces, orbits) | Not started | |
+| 08 | Cinematic mode | Not started | |
+| 09 | Optimisation and release | Not started | |
+
+## 2. Milestone 01 — items
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 1.01 | Vite + React + strict TypeScript project, scripts, offline build | **Verified** | `tsc --noEmit` clean; `npm run build` succeeds (67 modules) |
+| 1.02 | Schwarzschild closed forms: horizon, photon sphere, ISCO, b_c, E/L/Ω, efficiency | **Verified** | 24 unit tests with independent extremum searches |
+| 1.03 | Unit system (M = GM/c²) and conversions to metres/AU/seconds | **Verified** | unit tests (M☉, Sgr A*, M87*) |
+| 1.04 | Analytic shadow angle for a static observer | **Verified** | unit identities + browser test GPU vs CPU ≤ 1 px at 4 distances |
+| 1.05 | WebGL2 renderer: full-screen triangle, per-pixel view rays, HDR targets, ACES output | **Verified** | boot test (WebGL2, no console errors); shadow test |
+| 1.06 | Procedural starfield + galactic band sky | **Completed** | stars present/removable (tested); look judged from screenshots |
+| 1.07 | Orbit camera: drag, wheel, pinch, pan as lens shift, keyboard, damping, clamp ≥ 3 M | **Verified** (mouse/keyboard) · touch **not verified** | 16 unit tests + 3 browser tests; pinch/two-finger code exists but untested on a device |
+| 1.08 | Camera presets (6) with eased flights, reset | **Verified** | preset/reset browser test |
+| 1.09 | Simulation clock: pause, time multiplier, auto-orbit | **Verified** | pause/time test |
+| 1.10 | Render-on-demand (idle when still) | **Verified** | idle test |
+| 1.11 | Quality presets (resolution scale only, by design P-08) | **Verified** | quality test |
+| 1.12 | UI: top bar, info panel with live readouts, controls panel, bottom bar | **Verified** | interaction tests; screenshots reviewed |
+| 1.13 | Physics mode + permanent physics badge, honest "not computed" list | **Verified** | physics-mode test |
+| 1.14 | **Neutral transparent "liquid glass" interface — not green** (D-19) | **Verified** | colour-neutrality + translucency tests; screenshots reviewed |
+| 1.15 | **No scroll bars of any kind** (D-20), panels sized/tabbed to fit | **Verified** | no-gutter and no-clipping tests at 1440×900 and 1280×720 over every panel and tab |
+| 1.16 | Controls for later milestones listed, not faked | **Completed** | `Coming next` list with milestone chips |
+| 1.17 | Graceful failure: WebGL2 missing | **Verified** | unsupported test |
+| 1.18 | Graceful failure: context lost/restored, shader compile error | **Completed — untested** | handlers and error card exist; no test yet (listed in `TESTING.md` §5) |
+| 1.19 | Software-rendering detection and warning | **Completed — untested** | not run with SwiftShader |
+| 1.20 | Debug handle (`window.__SINGULARITY__`, DEV or `?debug`) | **Verified** | used by the browser tests |
+| 1.21 | Responsive layout (drawer panels, phone width) | **Completed** | screenshots at 1280×720 and 390×844; no device test |
+| 1.22 | Accessibility basics (roles, names, focus ring, reduced motion, forced colours) | **Completed** | no automated audit yet |
+| 1.23 | Phase 1 documents (inventory, understanding, decisions) | **Completed** | `docs/` |
+| 1.24 | Phase 3 documents (reference study, physics specification, rendering research) | **Completed** | `docs/` — 3 of 7 reference projects were not obtainable (Q-01) |
+| 1.25 | Architecture, testing, tracker, log, asset credits | **Completed** | `docs/` |
+| 1.26 | Original visual-direction check against `ref/1.webp` | **Completed in M02–03** | deep black sky, emerald→mint→white streaked disk, bright arch over the shadow, secondary arc below, thin photon ring, soft glow — compared by eye (`artifacts/screens/`); it is brighter/paler than the reference and the sides are less symmetric when Doppler is raised |
+
+## 2b. Milestones 02–03 — items
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 2.01 | CPU float64 reference tracer (planar Binet RK4, exact disk-plane landing, capture, exit extrapolation) | **Verified** | `geodesics.test.ts` (22 tests) |
+| 2.02 | Independent deflection quadrature (Darwin-type integral, closed-form turning points) | **Verified** | weak-field series, strong-field logarithm, monotonicity, convergence tests |
+| 2.03 | GLSL integrator with the same algorithm and constants (injected as `#define`s) | **Verified** | browser test: 1083 pixels, worst deflection difference **7.5e-5 rad**, 713 disk-hit radii worst **1.4e-3 M**, 0 capture/escape mismatches |
+| 2.04 | Capture boundary = shadow edge from the integrator | **Verified** | CPU: 1e-5 rad at 7 distances; GPU: ≤ 1 px at d = 12, 30, 60, 160 M with lensing on |
+| 2.05 | Gravitational lensing of the sky (stars, galactic band at exit direction) | **Verified** | near-hole sky differs from flat by 24 % of pixels vs 4 % in the far corner |
+| 2.06 | Lensing switch (flat vs geodesic) with matching physics badge | **Verified** | browser test: lower arc exists only with lensing on |
+| 2.07 | Thin accretion disk: T(r) profile, exact g-factor, rotation, emerald ramp, streaks with texture LOD | **Completed** (physics **Verified**, look judged by eye) | `thinDisk.test.ts` (9); Doppler test: approaching side ≈ 6× brighter at 100 %; screenshots vs `ref/1.webp` |
+| 2.08 | Secondary image (lower arc) and photon ring from the integrator; 5× supersampling near b_c | **Verified** (position) · look judged by eye | ring at 125 px vs critical curve 125.4 px (face-on, d = 30 M) |
+| 2.09 | Bloom glow (camera effect, 0–2) | **Verified** | glow adds light; at 0 the shadow and sky are pure black |
+| 2.10 | Controls: lensing, disk, brightness, temperature, Doppler (artistic ↔ physical), glow; quality sets ray steps | **Verified** | browser tests + interface audit incl. new tab |
+| 2.11 | Physics panel and badge updated (`partly validated`, honest "not computed") | **Verified** | foundation spec |
+| 2.12 | Performance | **Measured** | AMD iGPU through ANGLE: 9 ms default, 8 ms face-on, 13–15 ms close-up (1088×612, medium). Not measured on the NVIDIA GPU, Firefox, Safari or phones |
+| 2.13 | `docs/PROJECT_VISION.md` — review of the COSMOS proposal (name kept: D-21) | **Completed** | needs your scope decision |
+
+## 2c. Milestone 04 — items
+
+Scope note (P-13): the roadmap's Milestone 04 is *orbit/zoom/pan/presets, parameter controls, time controls*. Orbit, zoom, pan (mouse, touch, keyboard), six eased presets, pause and 0.25×–4× time, mass/exposure/disk/Doppler/glow/quality controls and the lensing/disk/starfield toggles were already delivered with Milestones 01–03 and keep their tests. The items below are what was still missing.
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 4.01 | **Radius-ring overlay** — amber contour lines every 5 M in the disk plane plus the ISCO edge, drawn where each ray meets the plane, so lensing bends them like the disk | **Verified** | `observatory.spec.ts`: 0 amber pixels when off; ≈ 6 900 on; present under the shadow only with lensing on |
+| 4.02 | **Critical-curve overlay** — the analytic shadow edge b = 3√3 M as a thin line | **Verified** | overlay at 124 px vs integrated photon ring at 125 px vs formula 125.4 px (d = 30 M); stays on the formula at d = 12, 60, 160 M (≤ 2 px) |
+| 4.03 | **Disk size slider** (outer radius 10–40 M; the inner edge stays at the ISCO) | **Verified** | browser test: disk present at r ≈ 17 M with outer 40 M, absent with outer 12 M; slider label, range and disabled-when-disk-off |
+| 4.04 | **Shareable links** — camera + visual settings in the URL hash, decoded as untrusted input (clamped, whitelisted, length-capped) | **Verified** | `shareState.test.ts` (round trip, hostile input, clamping, 0/1 flags, prototype keys); browser tests: link restores state, damaged link is contained, unrelated hash ignored, **Copy link → new page → same state** |
+| 4.05 | **Save image** — PNG of the current view (no interface), made on the device, nothing uploaded | **Verified** | browser test: downloaded file has the PNG signature, the drawing-buffer size, > 450 000 lit pixels |
+| 4.06 | **Reset settings** — back to the default look; camera, time scale, pause, auto-orbit, reduced motion are kept | **Verified** | browser test |
+| 4.07 | Hotkeys **L** (lensing) and **O** (overlays); ignored while a form control has focus | **Verified** | browser test |
+| 4.08 | Third controls tab **Tools** (overlays, copy link, save image, reset); transient notices ("Link copied") | **Verified** | interface audit now visits all three tabs: no scroll bars, no clipped content at 1440×900 and 1280×720 |
+| 4.09 | **Phone layout fixes** found in the review: the sixth camera preset was clipped off-screen (a sideways-scrolling strip) and the Light & disk drawer needed scrolling. Presets are now a 3×2 grid; explanatory hint lines are hidden at ≤ 720 px width so every drawer fits | **Verified** | `interface.spec.ts` phone test at 390×844 (fails with the old CSS: "Cinematic" ended at 406 px on a 390 px screen) |
+| 4.10 | **Disk colour schemes** (your request): Emerald (artistic, default), Blackbody (physical colour), Thermal (Inferno), Radio (EHT-style red-gold), Redshift (map of g); new **Colour** tab with chooser, legend bar built from the real ramp, an honesty label per scheme (artistic / physical colour / false colour / data map) and a plain explanation | **Verified** | `colour.spec.ts` (14 browser tests: each scheme's colour character, geometry untouched, kelvin scale, keyboard, share link, reset) |
+| 4.11 | Blackbody colour physics: Planck → CIE 1931 → sRGB, validated against the Planckian locus (V-16) | **Verified** | `blackbody.test.ts` (17), `colorSchemes.test.ts` (14) |
+| 4.12 | Scheme is part of share links (`cs`, old links still open) and of Reset | **Verified** | `shareState.test.ts` (+3), `colour.spec.ts` |
+
+Not in this milestone (and why): annotations/labels (M08 cinematic/educational layer), measurement tool (needs a picking model; M07), new camera types (no request).
+
+## 3. Open items and risks that are **not** tasks yet (need your input)
+
+| Ref | Item |
+|---|---|
+| Q-01 | Missing links: Kerr Black Hole Ray Tracer, Algometrix, Tal Porat, NASA lensing page; `part 3.txt` is empty |
+| Q-02 | Licence/provenance of `ref/` images (kept as reference only; never shipped) |
+| Q-03 | Naming overlap with a public project called "Singularity — An Interactive Black Hole Observatory" |
+| Q-04…Q-07 | Deployment target, sound design, browser matrix, MCP servers |
+| P-05 | `git init` locally — **not done**, waiting for approval (nothing has been committed or pushed) |
+| Review gate | Approach C is now **in use**; please confirm it (`RENDERING_RESEARCH.md` §3.4) |
+| C-08 | Doppler default: 30 % (artistic, current) or 100 % (physical)? |
+| Scope | COSMOS umbrella: which order (A / B / C in `PROJECT_VISION.md` §5)? UI colours for an umbrella (D-19 vs "green, cyan and blue")? |
+
+## 4. Known limitations (honest list)
+
+1. Lensing is real but **stars are lensed in position only** — no magnification or stretching of their images (they are point sources).
+2. The disk is a **model**: Newtonian-limit temperature profile (no Novikov–Thorne correction), exact frequency shift g, but colours and streaks are artistic; brightness ∝ (g·T)⁴ is not a calibrated spectrum; no thickness, corona, self-irradiation or light-travel delay. Default Doppler beaming is damped (C-08).
+3. Spin is fixed at 0 (Schwarzschild only).
+3a. Rays that exhaust the step budget are drawn black: they belong to ever-thinner higher-order ring images (sub-pixel at the default views; budget 160–448 by quality). Rays within ≈ 1.5 % of the critical curve can flip between captured and escaped under float32 rounding — the test excludes them.
+3b. Observer must stay outside r = 3 M (camera clamp); the GPU solver is float32 and has only been tested on one GPU/driver.
+4. The sky is procedural, not a measured star map.
+5. The production build emits a source map (4 MB); disable or move it in Milestone 09.
+6. The bundle (≈ 219 kB gzip) is dominated by three.js; no code-splitting yet.
+7. Tested on Chromium (Edge) only.
+8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera and visual settings only — not time, pause, or the physics of future milestones (Kerr spin will need a new field and a version bump).
+9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
+10. Colour schemes recolour the disk only; the sky, the glow and the amber overlays keep their colours. The Blackbody colour uses a visualisation temperature scale (6 000 K nominal peak), not a model of a real disk spectrum; no spectral lines, band-limited detector response or colour-blind simulation.

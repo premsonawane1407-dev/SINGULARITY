@@ -1,0 +1,123 @@
+# Project Architecture
+
+_Status: describes what exists at the end of Milestone 01 and what the next milestones plug into. "Planned" is never presented as "built"; see `TASKS.md` for status._
+
+## 1. Principles
+
+1. **Three independent layers** (decision D-06): physics (pure maths, no DOM, no GPU) ⟂ rendering (GPU, no React) ⟂ interface (React, no GL calls). Dependencies point one way only.
+2. **The renderer does not know React exists** (D-04). It is driven by a `SimulationController` that owns a canvas, a render loop and a Zustand *vanilla* store. React reads the store; React never calls Three.js.
+3. **One source of truth per number.** The CPU functions in `src/physics/calculations/` feed both the readouts and the shader uniforms (e.g. the analytic shadow angle). The browser test then checks the GPU image against an *independently coded* formula (see `TESTING.md`).
+4. **Never fake functionality.** Controls that need a later milestone are listed as such (`LockedRow`) instead of drawn as dead sliders; every physics mode is labelled (D-08); nothing is "validated" until a test says so.
+5. **Works offline, no backend, no paid services** (D-12). No runtime network requests.
+
+## 2. Layers and data flow
+
+```
+┌────────────────────────────── React interface (src/app, src/components, src/hooks) ───────────────────────────┐
+│ TopBar · InfoPanel · ControlsPanel · BottomBar · PhysicsPanel · SettingsPopover · StatusOverlay                 │
+│   reads  ── useSimulationStore / useUiStore (zustand)           writes ── store actions, controller.flyToPreset │
+└──────────────────────────────────────┬──────────────────────────────────────────────────────────────────────────┘
+                                       │ vanilla zustand stores (src/stores) — the only shared state
+┌──────────────────────────────────────▼──────────────────────────────────────────────────────────────────────────┐
+│ SimulationController (src/simulation)                                                                           │
+│   owns <canvas>, rAF loop, simulation clock (pause / time scale), dirty-flag render-on-demand, telemetry @ 4 Hz  │
+│   CameraController (src/camera): pointer/touch/wheel/keys → smoothed orbit state + lens shift                   │
+└───────────────┬───────────────────────────────────────────────┬─────────────────────────────────────────────────┘
+                │ FrameInputs {camera, fov, shadowAngle, …}      │ calls pure functions
+┌───────────────▼───────────────────────────────┐   ┌───────────▼────────────────────────────────────────────────┐
+│ Rendering (src/rendering, src/simulation/*)   │   │ Physics (src/physics) — float64 CPU                         │
+│ BlackHoleRenderer → BlackHoleScene →          │   │ calculations/: constants, EventHorizon, PhotonSphere, ISCO │
+│ BlackHoleMaterial (ShaderMaterial, GLSL3)     │   │ (later: geodesics, disk model, Kerr, test particles)       │
+│ PostPipeline: Render → [bloom] → OutputPass   │   │ Unit-tested against independent derivations               │
+│ shaders: blackhole.vert/frag + chunks         │   └────────────────────────────────────────────────────────────┘
+└───────────────────────┬───────────────────────┘
+                        ▼ WebGL2 (Three.js WebGLRenderer, HalfFloat HDR targets, ACES tone-mapping)
+```
+
+### 2.1 Frame loop
+`requestAnimationFrame` → `dt` (clamped) → simulation clock advances unless paused → `camera.update(dt)` → render **only if** the scene is dirty, the camera moved, or something is animated (so a paused, still scene costs nothing: telemetry reports `idle`) → telemetry is published to the store every 250 ms, never per frame (no React churn).
+
+### 2.2 Camera model
+Orbit about the black hole (spin axis +Y, polar angle from +Y). Right-handed basis `forward = −e_r, up = −e_θ, right = −e_φ`. **Pan is an image-plane lens shift** (P-02), not a translation, so the camera always sits at a well-defined radius. Distance is clamped to ≥ 3 M (P-03). Presets are eased flights; the first view is chosen so the shadow silhouettes against the procedural sky.
+
+### 2.3 Render-resolution policy
+Quality presets only change the render resolution scale and DPR cap in Milestone 01 (P-08); later they also set the integration step cap and the number of higher-order images.
+
+## 3. Module map (as built)
+
+```
+src/
+  main.tsx, app/            App, StrictMode, SimulationProvider, ObservatoryLayout, styles.css
+  components/               controls/ (Slider, Toggle, Segmented, Tabs, LockedRow, IconButton, icons)
+                            interface/ (TopBar, PhysicsBadge)  panels/ (Info, Controls, ColourTab, ToolsTab, BottomBar)
+                            overlays/ (PhysicsPanel, SettingsPopover, StatusOverlay)  ObservatoryCanvas
+  hooks/useHotkeys.ts       keyboard shortcuts (Space, H, R, A, L, O, P, Esc, 1–6)
+  stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode)
+  simulation/               SimulationController, SimulationState (quality budgets, mass presets,
+                            PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene
+  camera/                   CameraController, CameraPresets, orbitMath, viewRay (CPU twin of the shader's pixel→ray code) (+ tests)
+  rendering/                capabilities.ts, colorSchemes.ts (disk colour schemes → 16-stop ramps + legend; + tests), materials/BlackHoleMaterial.ts,
+                            postprocessing/PostPipeline.ts, shaders/{blackhole.vert,blackhole.frag, chunks/{noise,starfield}.glsl, index.ts}
+  physics/calculations/     constants, EventHorizon, PhotonSphere, ISCO (+ tests)
+  physics/geodesics/        schwarzschildRay (float64 reference tracer + RAY_SETTINGS shared with the shader),
+                            deflection (independent quadrature, weak/strong-field laws) (+ tests)
+  physics/disk/             thinDisk (T(r) profile, Ω, frequency shift g), blackbody (Planck → CIE 1931 → sRGB) (+ tests)
+  utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
+                            shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
+tests/e2e/                  Playwright (installed Edge): foundation, blackhole, observatory, colour, interface, capture (opt-in)
+docs/                       this folder
+ref/                        user's reference images (never bundled)
+```
+Planned folders that do **not** exist yet (created only when they hold real code): `src/physics/{orbits,kerr}`, `src/rendering/shaders/kerr`, `src/experiments/`, `src/cinematic/`.
+
+## 4. Dependency evaluation (decision D-05 + "do not install blindly")
+
+| Package | Installed | Why / why not |
+|---|---|---|
+| `three` 0.187 | **yes** | Renderer, render targets, EffectComposer/OutputPass. Used directly, no wrapper (D-04). MIT. |
+| `react`, `react-dom` 19 | **yes** | Interface only. |
+| `zustand` 5 | **yes** | Tiny; the vanilla store lets the non-React controller share state with React. |
+| `vite` 8, `@vitejs/plugin-react`, `typescript` | **yes** (dev) | Build, HMR, strict types. `.glsl?raw` imports need no plugin. |
+| `vitest` 5 | **yes** (dev) | Pure-maths tests, fast. |
+| `@playwright/test` | **yes** (dev) | Browser tests against the **installed Edge** (`channel: 'msedge'`) — no browser download (P-04). |
+| `@types/*` | **yes** (dev) | three, react, react-dom, node. |
+| `@react-three/fiber`, `drei`, `postprocessing` | **no** | The renderer is one full-screen pass; R3F adds a reconciler and no value (C-02). Reconsider only for secondary 3-D gizmos (M07). |
+| `leva` | **no** | The real panels are required anyway (C-03). |
+| `framer-motion`, `lucide-react`, UI kits | **no** | Small inline SVG icons and CSS transitions suffice; fewer bytes, no licence review. |
+| `three-stdlib`, `gl-matrix`, `mathjs` | **no** | No need yet; physics is hand-written and tested. |
+| Fonts | system stack | No downloaded fonts (offline). |
+
+Licences (read from the `license` field of `package-lock.json`, 105 packages, 2026-12-20): runtime packages shipped to users — `three`, `react`, `react-dom`, `zustand` — are all **MIT**. Dev-only tooling is MIT, Apache-2.0 (TypeScript, Playwright), ISC, BSD-3-Clause, and **MPL-2.0** for `lightningcss` (a Vite build dependency; MPL-2.0 is file-level copyleft and applies only if its own files are modified or redistributed — it is not bundled into the app). No package has a missing licence. Re-scan in Milestone 09. Bundle at the first Milestone 01 build: 805 kB JS (218 kB gzip), dominated by three.js; tree-shaking and code-splitting are Milestone 09 work.
+
+## 5. State
+
+| Store | Holds | Written by | Read by |
+|---|---|---|---|
+| `simulationStore` | `params` (mass, quality, exposure, starfield, pause, time scale, auto-orbit, reduced motion), `telemetry` (fps, frame ms, camera, sim time, GPU, buffer size, idle, software), `status` | UI actions; controller (telemetry/status) | UI; controller subscribes to `params` to mark the scene dirty |
+| `uiStore` | mode (observatory / physics), panel visibility, interface hidden, settings open | UI | UI |
+
+Camera state is *not* in the store (it changes every frame); the controller owns it and publishes a sampled copy in telemetry.
+
+## 6. Interface design rules (decisions D-13, D-19, D-20)
+
+- **Neutral liquid glass:** translucent white-tinted fill, backdrop blur + saturation, bevelled highlight edges (inset shadows, so they do not scroll), soft drop shadow. No coloured accent. The black hole keeps its own palette (D-10). Amber is used only for warnings ("not validated", software rendering).
+- **No scroll bars anywhere** (D-20): global `scrollbar-width: none` and `::-webkit-scrollbar { display: none }`. Content is sized to fit: unavailable controls collapse to one line each, the Physics panel is tabbed, explanatory notes are hidden on short screens (`max-height: 800px`). A browser test measures scroll-bar gutters and clipped content at 1440×900 and 1280×720 across all panels. On very small screens a panel may still scroll by wheel/touch, but never draws a bar.
+- **Accessibility:** real buttons/radios/switches/tabs with names, visible focus ring, `prefers-reduced-motion` honoured, forced-colours fallback to opaque surfaces, `aria-live`-friendly status messages, keyboard shortcuts documented in Settings.
+- **The 3-D view is never blocked:** the layer ignores pointer events except on panels; H hides everything.
+
+## 7. Decisions needing your review (see `DECISIONS_AND_REQUIREMENTS.md`)
+
+P-01 … P-08 are implemented as proposals and are easy to change now; open questions Q-01 … Q-07 are listed there. Architectural proposals specific to the next step: **approach C (per-pixel geodesic integration) with table-based options later** (`RENDERING_RESEARCH.md` §2).
+
+## 8. Risk register
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| float32 error limits the photon-ring detail | high | medium | quantify with a float32 emulation test (V-06/V-07); label; table (option E) fallback |
+| ANGLE/D3D shader compile time or unroll failures on integration loops | medium | high | single bounded loop, async warm-up, error card (all in place); test on NVIDIA + AMD (both machines available) |
+| Integrated GPUs too slow for a per-pixel integrator | high | medium | adaptive resolution, step caps, option E; software-rendering warning exists |
+| Visual target vs. physics (e.g. emerald palette, "lower arc") | medium | medium | the arc is the real secondary image; palette is an artistic transfer, labelled |
+| Kerr geodesics in WebGL2 float32 | high | high | CPU float64 reference first, separate spike in M06; never label heuristics "Kerr" |
+| Naming overlap with another public project (Q-03) | low | medium | no code is shared; ask the owner |
+| Missing reference links (Q-01) | known | low | studied 4 of 7 in depth; user asked to supply the rest |
+| A tone mapper that desaturates emerald | medium | low | decide in M02 by eye (RENDERING_RESEARCH §7) |

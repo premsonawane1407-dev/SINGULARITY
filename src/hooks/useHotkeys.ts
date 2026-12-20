@@ -1,0 +1,69 @@
+import { useEffect } from 'react';
+import { CAMERA_PRESETS } from '../camera/CameraPresets';
+import { useSimulationController } from '../app/providers/SimulationProvider';
+import { simulationStore } from '../stores/simulationStore';
+import { uiStore } from '../stores/uiStore';
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+/** Global keyboard shortcuts. Ignored while typing in a field; Space/Enter are left to focused buttons. */
+export function useHotkeys(): void {
+  const controller = useSimulationController();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return;
+      const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
+      const sim = simulationStore.getState();
+      const ui = uiStore.getState();
+
+      switch (e.key) {
+        case ' ':
+          if (onButton) return;
+          e.preventDefault();
+          sim.togglePaused();
+          return;
+        case 'h':
+        case 'H':
+          ui.toggleInterfaceHidden();
+          return;
+        case 'r':
+        case 'R':
+          controller?.resetCamera();
+          return;
+        case 'a':
+        case 'A':
+          sim.setAutoOrbit(!sim.params.autoOrbit);
+          return;
+        case 'l':
+        case 'L':
+          sim.setLensing(!sim.params.lensing);
+          return;
+        case 'o':
+        case 'O': {
+          const on = !(sim.params.overlayRings || sim.params.overlayCritical);
+          sim.setOverlayRings(on);
+          sim.setOverlayCritical(on);
+          return;
+        }
+        case 'p':
+        case 'P':
+          ui.setMode(ui.mode === 'physics' ? 'observatory' : 'physics');
+          return;
+        case 'Escape':
+          if (ui.settingsOpen) ui.setSettingsOpen(false);
+          else if (ui.mode === 'physics') ui.setMode('observatory');
+          return;
+        default: {
+          const preset = CAMERA_PRESETS.find((p) => p.hotkey === e.key);
+          if (preset) controller?.flyToPreset(preset.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [controller]);
+}

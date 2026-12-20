@@ -1,0 +1,91 @@
+# Development Log
+
+Newest entries last. Each entry says what was done, what went wrong, and what was decided.
+
+## 2026-12-20 — Milestone 01 (Foundation)
+
+**Inspection (Phase 1).** Read `START.txt`, `part 1.txt`, `part 2.txt`, `part 4.txt`; `part 3.txt` is **empty (0 bytes)**. Found, outside the workspace, a saved chat export in `Downloads` listing four reference projects with links; the original brief's links for the other references were stripped. The user later added six reference images in `ref/`. Originals were left untouched. Outputs: `RESEARCH_INVENTORY.md`, `PROJECT_UNDERSTANDING.md`, `DECISIONS_AND_REQUIREMENTS.md` (18 confirmed decisions, 10 contradictions resolved, 8 proposals, 7 open questions).
+
+**Reference study (Phase 3).** Studied the obtainable reference code and papers and wrote `REFERENCE_STUDY.md`, `PHYSICS_SPECIFICATION.md`, `RENDERING_RESEARCH.md`. Findings that changed the plan: several popular demos fake the photon ring or "spin"; the Doppler boost in *Interstellar* was deliberately damped; step-count-limited integrators over-bend rays; one similarly named public project has no licence (nothing reused). No "Algometrix" or "Tal Porat" project could be found by search — reported, not guessed.
+
+**Toolchain.** Node 26.5, npm 11, git 2.55, Edge and Chrome installed, NVIDIA RTX 4050 + AMD Radeon, no Python. Installed only what the plan needs (three, react, zustand, vite, vitest, playwright, typescript); R3F, Drei, Leva, postprocessing library, motion and icon libraries were **not** installed on purpose.
+
+**Build.** Physics (closed forms with independent tests) → camera (orbit maths with tests) → renderer (full-screen triangle, analytic shadow, procedural sky) → stores/controller → React interface → tests.
+
+**Bugs found and fixed**
+- *Camera handedness.* A unit test (`right × up = −forward`) failed: with +Y as the polar axis the spherical triad is left-handed, so `right = −e_φ`. Fixed before it ever reached the screen.
+- *Length formatting.* Sgr A* showed "0.08 AU"; the significant-figure routine mishandled values below 1 and the AU threshold was wrong. Fixed with a test.
+- *Starfield.* First render was overcrowded and stars were clipped along lattice-cell boundaries. Cause: accepting stars from any radius. Fix: a thin-shell rule that bounds the neighbourhood search, lower densities, halos only on the brightest stars.
+- *TypeScript.* Indexing three's `ShaderChunk` needed a typed cast.
+- *Narrow screens.* Title overlapped the mode tabs → compact rules; later hid the visible title on phones (kept for screen readers).
+
+**Owner feedback received mid-session** (recorded as decisions D-19 and D-20): the interface must be a transparent, neutral **liquid-glass** style, **not green**, and have **no scroll bars of any kind**. The green accents had been taken from the brief's UI description; the black hole itself keeps its emerald palette (D-10).
+
+**Interface rework.**
+- New neutral glass theme (blurred translucent fills, bevelled inset-shadow edges, soft shadows; white slider/switch/active states; amber only for warnings; forced-colours fallback).
+- Scroll bars removed globally. To make that honest rather than cosmetic, content was reduced to fit: unavailable controls collapsed to one line each (`Coming next`), the duplicate "Physics mode" block removed from the info panel, the Physics panel split into tabs, notes hidden on short screens, settings shortcuts in two columns.
+- Fixed in review of screenshots: the bottom bar was wrapping to three rows (an absolutely positioned element with `left: 50%` can only be half the screen wide) → sized to content; the phone preset row could not scroll back to its first buttons (centred overflow) → start-aligned; the shadow was nearly invisible against an empty sky → the procedural galactic band now passes behind the default view.
+
+**Testing.** First Playwright run: 6 passed, 4 failed — **all four were test-design faults, not app faults**: a 100 000-pixel one-by-one read-back (90 s hang), waiting for a camera to settle while auto-orbit drifts, a wrong accessible name for the speed control, and a wrong name for the Physics radio. A fifth fault appeared later: reading the camera from 4 Hz telemetry that lagged a flight. All fixed in the tests (single read-back, stop auto-orbit, live controller state). Added `interface.spec.ts` for the new requirements and an opt-in screenshot capture.
+
+**Final verification (this entry).** `tsc` clean · Vitest 50/50 · build succeeds (808 kB JS, 219 kB gzip) · Playwright 15/15 (+1 opt-in skipped) · GPU shadow radius within 1 px of the analytic value at d = 12, 30, 60, 160 M.
+
+**Not done / waiting for you.** `git init` (P-05) was proposed, not executed. Rendering approach C needs your approval before Milestone 02/03 (`RENDERING_RESEARCH.md` §9). Questions Q-01…Q-07 are open.
+
+## 2026-12-20 — Milestones 02–03 (ray-traced black hole: lensing, disk, photon ring, glow)
+
+**Why now.** Asked "where is the glow and ring around the black hole?" — they did not exist because Milestone 01 stopped at the review gate with an analytic shadow only. Rather than draw an approximation first (the original Milestone 02), the real per-pixel geodesic integrator was built (rendering approach C, proposal P-09). Same message: a pasted "COSMOS" umbrella vision, and the instruction to keep the name **THE SINGULARITY** (D-21). The vision is reviewed in `PROJECT_VISION.md`; **nothing was restructured because of it.**
+
+**Physics code first (CPU, float64).** `schwarzschildRay.ts` (planar Binet RK4, exact landing on disk-plane crossings φ_c + kπ, capture at u = ½, exit extrapolation at r = 200 M), `deflection.ts` (an independent method: closed-form turning points + a smoothed Simpson integral, weak-field and strong-field laws), `thinDisk.ts` (T profile, Ω, frequency shift g). 31 new unit tests. Four of them failed on first run — all four were **wrong test expectations, not wrong physics**: a hard-coded peak constant typed from memory (0.487849 vs the true 0.487871), an invariant-drift tolerance of 1e-9 (RK4 gives 3e-9 at b = 1.04 b_c), a "loops around" assertion that forgot the tracer returns the angle between two directions (so a 6.5 rad deflection reads 0.23 rad — the test now compares modulo 2π), and a radial-ray tolerance tighter than the deliberate 1e-6 clamp.
+
+**Shader.** One loop, one integrator call site; planar Binet RK4; disk shading at each crossing (front-to-back compositing, stops when opaque); background sky looked up in the *exit* direction; constants injected as `#define`s from the TypeScript source of truth; two debug modes that write raw deflection / first-hit radius for the GPU↔CPU test; five-sample supersampling only for rays within 5 % of b_c.
+
+**Things that went wrong and were fixed**
+- First render: **everything white** — disk intensity and bloom far too strong, the shadow washed out by glow. Rebalanced the brightness scale (default 1.0× now equals the tuned 0.5 of the first pass), raised the bloom threshold to 1.0 and cut its radius; the shadow is exactly black with glow off (tested).
+- **Dotted photon ring** (sub-pixel image sampled once per pixel). Fixed by supersampling only near the critical curve.
+- **Aliased outer disk** (rings thinner than a pixel at 85° inclination). Fixed with a texture level-of-detail from the pixel footprint on the disk.
+- **Start-up hang:** the first supersampling version called the integrator five times; ANGLE/D3D compiled five copies of the loop and the page did not draw for > 30 s. One call site in a loop fixed it (lesson recorded in `TESTING.md` §6).
+- **Flat-space mode** hid the near half of the disk behind the black disc; replaced by a sphere test so a disk in front of the disc is visible.
+- **Panels overflowed** once the controls were added (Doppler row cut off) → the controls panel got two tabs (*Scene*, *Light & disk*) instead of a scroll bar (D-20).
+- **Glass unreadable over the bright disk** in the close-up view → neutral grey tint + darker backdrop. This broke two interface tests that had hard-coded a *white* fill and a blue-ish first tint (hue 210°) that the colour-neutrality test caught; the tint is now pure grey and the test checks the real requirement (neutral, translucent) — recorded in `TESTING.md`.
+- Galactic band was too bright once lensed (grey haze, not a black sky) → halved.
+
+**Decisions that need your confirmation** (also in `TASKS.md` §3): approach C (P-09); Doppler default 30 % "artistic" instead of the 100 % physical value (C-08 revised); scope order for the COSMOS umbrella.
+
+**Verification (final).** `tsc` clean · Vitest 86/86 · build succeeds · Playwright results are in `TESTING.md` §2 · GPU vs float64 per pixel: deflection ≤ 7.5e-5 rad, disk-hit radius ≤ 1.4e-3 M, no capture/escape mismatches · shadow edge ≤ 1 px from the closed form at four distances with lensing on · frame time 8–15 ms on the AMD integrated GPU.
+
+**Not done.** Kerr, test particles, annotations/overlays (Milestones 04–09); star magnification under lensing; a calibrated disk spectrum; git (P-05); testing on the NVIDIA GPU, Firefox, Safari, phones; `GAME_DESIGN`/`EDUCATION` documents (depend on the scope decision).
+
+## 2026-12-20 — Milestone 04 (interactive observatory)
+
+**Why this is small.** You chose order A (finish the standalone observatory first, decide on COSMOS later). The roadmap's Milestone 04 is *orbit/zoom/pan, presets, parameter controls, time controls*. Almost all of that already existed from Milestones 01–03 (and has tests), so this milestone only adds what was missing, and says so (decision P-13). My earlier tracker wording "annotations, overlays, shareable state" was my own label; annotations stay in Milestone 08.
+
+**Added**
+- **Overlays**, drawn by the ray tracer itself: amber radius rings in the disk plane (every 5 M and the ISCO edge) that bend with the lensing, and the analytic critical curve b = 3√3 M. Measured: the overlay sits within 1 px of the integrated photon ring and within 2 px of the formula at four camera distances.
+- **Disk size slider** (outer radius 10–40 M). The disk edge fade now scales with the size.
+- **Shareable links.** Camera + visual settings in the URL hash, decoded as untrusted input (P-14): numbers clamp to the slider ranges, junk is dropped field by field, the app boots regardless. Opening a link turns auto-orbit off and clears the hash.
+- **Tools tab** (third tab of the controls panel): overlays, Copy link, Save image (PNG of the canvas, no interface, made locally), Reset settings; transient notices; hotkeys **L** (lensing) and **O** (overlays).
+
+**Things that went wrong and were fixed**
+- Three link tests timed out waiting for the camera to settle: auto-orbit keeps the camera moving, which also meant a shared link would drift away from the shared view. Fix in the app (links switch auto-orbit off), not just in the test.
+- A notice test failed because the 3.2 s toast had already faded; assertions on toasts now come first.
+- A float comparison (`3.0000000000000004` vs `3`) → `toBeCloseTo`.
+- **Found in visual review, not by a test:** on a phone the sixth camera preset ("Cinematic") was clipped off-screen in a sideways-scrolling strip (and a strip that scrolls is against D-20), and the Light & disk drawer needed scrolling. Presets are now a 3×2 grid and hint lines are hidden at ≤ 720 px. A new phone-width test fails with the old CSS (the sixth preset ended at 406 px on a 390 px screen) and passes now.
+
+**Verification (final).** `tsc` clean · Vitest 97/97 · build succeeds (845 kB JS, 230 kB gzip) · Playwright: see `TESTING.md` §2.
+
+**Not done.** Annotations and measurements (M08/M07); a higher-resolution or transparent-background image export; touch gestures on a physical phone; phone *landscape* (the drawers are tight there — Milestone 09 covers mobile); Firefox/Safari clipboard behaviour; git (P-05); everything from Milestones 05–09.
+
+### Milestone 04 addendum — disk colour schemes (your request, same day)
+
+**Request.** "Add an option to choose from different types of colours for the black hole, scientifically."
+
+**What was built.** Five schemes, each labelled by how honest it is (P-16): *Emerald* (artistic; unchanged and still the default), *Blackbody* (physical colour: Planck spectrum at the observed temperature T = g·T_local, via CIE 1931 → sRGB), *Thermal* (Inferno false colour), *Radio* (red-gold, EHT-style false colour), *Redshift* (a map of the frequency shift g: blue approaching, red receding/gravitational). A **Colour** tab (fourth tab) holds the chooser, a legend bar drawn from the real ramp, the label and a plain explanation. The schemes are 16-stop ramps built in float64 on the CPU and uploaded as one uniform array; the shader only interpolates. The scheme is part of share links (key `cs`; links made earlier still open) and of Reset.
+
+**Judgement calls.** (1) The Blackbody temperature scale had to be chosen: at a 10 000 K peak the whole disk is above 5 000 K and every blackbody that hot looks near-white (correct, but it shows nothing), so the nominal peak is **6 000 K** and the existing *Disk temperature* slider shows kelvin in that scheme. This is stated in the interface, and the text says real disks are hotter and would look blue-white. (2) The false-colour maps carry their value in colour, so their brightness is only a mild function of temperature; the physical schemes keep the bolometric (g·T)⁴ brightness. (3) "EHT-style" means the orange-gold look of the published images, not a claim about their exact colour map.
+
+**Things that went wrong and were fixed.** Two first-run unit-test failures were my tolerances, not physics (see `TESTING.md` lesson 4d). The first Blackbody render looked uniformly white — the temperature scale above was the cause, found by looking at the screenshot, not by a test.
+
+**Verification.** `tsc` clean · Vitest 130/130 · build succeeds (854 kB JS, 234 kB gzip) · Playwright **53 passed, 1 opt-in skipped**. Blackbody chromaticity within 0.012 of the CIE Planckian locus at six temperatures (V-16).
+
+**Not done.** A spectral (band-limited) disk model, colour-vision-deficiency preview, a user-defined palette, recolouring the sky or the amber overlays.
