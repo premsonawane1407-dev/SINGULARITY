@@ -1,0 +1,11 @@
+{
+  "name": "THE SINGULARITY — Interactive Black Hole Observatory",
+  "short_name": "THE SINGULARITY",
+  "description": "A real-time, ray-traced black hole observatory that runs entirely in your browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#010306",
+  "theme_color": "#010306",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

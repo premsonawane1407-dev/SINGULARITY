@@ -1,6 +1,6 @@
 # Testing
 
-_Last full run: 2026-12-21, end of Milestone 08. Everything below was executed; nothing is claimed that was not run._
+_Last full run: 2026-12-22, end of Milestone 09. Everything below was executed; nothing is claimed that was not run._
 
 ## 1. How to run
 
@@ -9,6 +9,8 @@ npm test                 # Vitest — pure maths, ~0.4 s
 npm run typecheck        # tsc --noEmit (strict)
 npm run build            # tsc + vite build
 npm run test:e2e         # Playwright against the installed Edge; starts/reuses `npm run dev` on 127.0.0.1:5173
+npm run test:release     # builds dist/, serves it below a sub-path and tests the published files
+npm run check:bundle     # size budget of dist/ (after a build)
 ```
 Review screenshots (not a regression test; writes `artifacts/screens/*.png`, which is git-ignored):
 ```powershell
@@ -16,7 +18,24 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 08 (2026-12-21)
+## 2. Results at the end of Milestone 09 (2026-12-22)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **338 / 338 passed (28 files)** |
+| `npm run build` | succeeds — JS 1 021.3 kB in four files (290 kB gzip by Vite's count; three.js 581.6, React 218.3, the application 220.8), CSS 25.6 kB, no source map, no size warning |
+| `npm run check:bundle` | within budget: JavaScript 280.9 kB gzip (310), largest file 568.0 kB (640), CSS 5.8 kB gzip (12), no source maps |
+| Playwright, Edge (all of `tests/e2e`) | full run: **110 passed, 1 skipped (the opt-in capture spec), 1 failed** in 16.3 min — the Settings box was 19 px too tall at 1280×720. Fixed (spacing only, short screens), then `interface`, `foundation` and `robustness` re-run: **23 / 23**. The whole suite was not repeated after that change |
+| Release tests, Edge | **2 / 2** (re-run after the fix) |
+| Release tests, Chrome | **2 / 2** (before the spacing fix) |
+| Chrome: robustness, foundation, blackhole, flight, interface | 43 passed, 1 failed (the same box); after the fix `interface` **6 / 6** |
+
+New: `adaptiveResolution.test.ts` (8). `robustness.spec.ts` (7): adaptive resolution under a 45 ms main thread; a paused picture redrawn ten times a second keeps full resolution (checked to fail on the first version of the governor); context lost and restored; names of all controls in every mode; visible keyboard focus; a phone flying by touch (thrust, look by dragging, face hole / velocity); menu and controls at four phone sizes. `tests/release` (2): clean start below a sub-path with nothing fetched from elsewhere; start again after the server is shut down.
+
+**Start-up time** (test GPU, AMD integrated, D3D11, Edge 1440×900): 27.1 s on a cold profile, ≈ 14 s on later visits. See `TASKS.md` §4 item 12 for what was tried.
+
+### Results at the end of Milestone 08 (kept for history, 2026-12-21)
 
 | Suite | Result |
 |---|---|
@@ -342,13 +361,13 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 ## 5. What is **not** tested (be aware)
 
 - **Experiments:** the look of the markers (size, colour, brightness against the disk) is judged by eye from screenshots; torn stars are checked for their stretch (> 3 R★), not against a hydrodynamic simulation; no test of the Bodies list beyond its content; performance with twelve bodies and 48 fragments each is not measured.
-- **Visual appearance** is reviewed by eye from the captured screenshots; there is no pixel-diff baseline yet (Milestone 09).
-- **Browsers:** only Chromium-based Edge. Firefox and Safari are untested.
-- **Real touch devices:** pinch, two-finger pan and the phone layout are implemented and the layout is screenshotted at 390 px, but multi-touch has not been exercised on a device.
-- **WebGL context loss/restore and shader-compile failure** paths are implemented (`onContextLost`, `onContextRestored`, `onShaderError`, error card) but not yet exercised by a test.
+- **Visual appearance** is reviewed by eye from the captured screenshots; there is no pixel-diff baseline.
+- **Browsers:** Edge and Chrome, on one Windows machine and one GPU. Firefox and Safari are untested. The publish workflow runs the type check, unit tests, build and size budget, not the browser tests (its machines have no GPU).
+- **Real touch devices:** pinch, two-finger pan and the phone layout are implemented and the layout is screenshotted at 390 px, and flying by touch is tested in the browser's phone emulation, but nothing has been tried on a real device.
+- **Shader-compile failure** and the interface's error screen are implemented but not exercised by a test (context loss and restore are).
 - **Software rendering (SwiftShader):** detection and warning exist; the suite has only been run with hardware acceleration.
-- **Performance** is observed (frame time readout), not asserted; budgets arrive with the integrator (Milestone 03+).
-- **Accessibility** is built in (roles, names, focus ring, reduced motion, forced colours) but there is no automated audit yet.
+- **Performance** is observed (frame time readout), not asserted; only the bundle size has a budget.
+- **Accessibility:** names, duplicate ids and focus visibility are audited; nobody has used it with a screen reader, and contrast is not measured.
 
 ## 6. Lessons that shaped the tests (kept so they are not repeated)
 
@@ -389,4 +408,4 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 | 05 | g-factor spot checks against an independent strong-field benchmark (V-10, partly done) |
 | 06 | **done:** V-12, V-13, V-14, V-20. **still open:** rays within 10⁻³ of the axis have no independent (non-self) reference; a float32 error study of the tracer at spin 0.998 close to the horizon; the other GPUs/drivers |
 | 07 | **done:** V-15, V-21 … V-25. **still open:** the markers are not validated against a measured image; a many-body performance test; hydrodynamic disruption is out of scope |
-| 09 | context-loss test, Firefox (+ Safari if available), performance budgets, accessibility audit, bundle-size guard |
+| 09 | **done:** context-loss test, accessibility audit, bundle-size guard. **still open:** Firefox and Safari, frame-time budgets, visual regression snapshots |

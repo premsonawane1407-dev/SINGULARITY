@@ -1,6 +1,6 @@
 # Project Architecture
 
-_Status: describes what exists at the end of Milestone 01 and what the next milestones plug into. "Planned" is never presented as "built"; see `TASKS.md` for status._
+_Status: the principles and data flow date from Milestone 01; the module map and §9 are kept up to date to Milestone 09. "Planned" is never presented as "built"; see `TASKS.md` for status._
 
 ## 1. Principles
 
@@ -47,7 +47,7 @@ Quality presets only change the render resolution scale and DPR cap in Milestone
 
 ```
 src/
-  main.tsx, app/            App, StrictMode, SimulationProvider, ObservatoryLayout, styles.css
+  main.tsx, app/            App, StrictMode, ErrorBoundary, SimulationProvider, ObservatoryLayout, styles.css
   components/               controls/ (Slider, Toggle, Segmented, Tabs, LockedRow, IconButton, icons)
                             interface/ (TopBar, PhysicsBadge)  flight/ (FlightLayer: menu, HUD, view chip, result)  panels/ (Info, Controls, ColourTab, ToolsTab, ExperimentsPanel, BottomBar)
                             overlays/ (PhysicsPanel, SettingsPopover, StatusOverlay)  ObservatoryCanvas
@@ -55,7 +55,7 @@ src/
   stores/                   simulationStore.ts (params, telemetry, status), uiStore.ts (panels, mode),
                             experimentStore.ts (launcher draft, star radius, readouts of the bodies),
                             flightStore.ts (phase, mission, readouts, captions, HUD markers)
-  simulation/               SimulationController, SimulationState (quality budgets, mass presets, spin presets,
+  simulation/               SimulationController, adaptiveResolution (frame-time governor; + tests), SimulationState (quality budgets, mass presets, spin presets,
                             PHYSICS_MODES registry), BlackHoleRenderer, BlackHoleScene,
                             kerrFrameData (per-spin disk table / gain / hot spots and per-view shadow table, cached),
                             experimentFrame (bodies → markers and trails for the volume; colours, brightness, box-size rule),
@@ -79,7 +79,11 @@ src/
   audio/                    flightAudio (procedural Web Audio: drone, wind, engine)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
-tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, flight, rotation, advanced, observatory, colour, interface, capture (opt-in)
+tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, flight, rotation, advanced, observatory, colour, interface, robustness, capture (opt-in)
+tests/release/            tests of the production build, served by a small static server below a sub-path
+public/                   sw.js (offline cache; the build fills in the file list), manifest.webmanifest, icon.svg
+scripts/                  check-bundle.mjs (size budget)
+.github/workflows/        pages.yml (check, build, publish to GitHub Pages, release zip on tags)
 docs/                       this folder
 ref/                        user's reference images (never bundled)
 ```
@@ -136,3 +140,11 @@ P-01 … P-08 are implemented as proposals and are easy to change now; open ques
 | Naming overlap with another public project (Q-03) | low | medium | no code is shared; ask the owner |
 | Missing reference links (Q-01) | known | low | studied 4 of 7 in depth; user asked to supply the rest |
 | A tone mapper that desaturates emerald | medium | low | decide in M02 by eye (RENDERING_RESEARCH §7) |
+
+## 9. Release (Milestone 09, P-31)
+
+- **Build:** Vite with relative paths, so the site works below any sub-path. Three.js and React are separate files (they change rarely, so a browser keeps them). No source map.
+- **Offline:** `public/sw.js` is copied into `dist/`, where a build step writes the version, a digest and the file list into it. The page itself is fetched from the network first (a new release is picked up), everything else from the cache first; old caches are deleted when a new worker activates. It touches only its own origin.
+- **Adaptive resolution:** `SimulationController` feeds the frame interval of each telemetry window to `AdaptiveResolution`, which multiplies the pixel ratio by 0.45 – 1.0. It changes nothing else.
+- **Failure paths:** WebGL 2 missing → a message; shader or context failure → a message, and the renderer rebuilds when the context returns; an exception in the interface → `ErrorBoundary`.
+- **Debug handle:** `window.__SINGULARITY__` exists in development, or when the address contains `?debug`; a normal visit to the published site does not have it.

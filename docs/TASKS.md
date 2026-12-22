@@ -1,6 +1,6 @@
 # Task Tracker
 
-**Statuses:** `Not started` · `In progress` · `Blocked` · `Completed` (implemented and seen working) · `Verified` (an automated test passes and is named). Nothing is `Verified` without a named passing test. _Updated 2026-12-21._
+**Statuses:** `Not started` · `In progress` · `Blocked` · `Completed` (implemented and seen working) · `Verified` (an automated test passes and is named). Nothing is `Verified` without a named passing test. _Updated 2026-12-22._
 
 ## 1. Milestones
 
@@ -14,7 +14,7 @@
 | 06 | Kerr | **Completed — awaiting your review** | Spinning hole: Carter-constant ray tracer (GPU and an independent float64 twin), ZAMO observer, Bardeen shadow, Page–Thorne disk with the true ISCO and redshift, spin slider and presets. Items in §2f; what was *not* done is listed there. Replaces the integrator of Milestone 03 (P-22) |
 | 07 | Experiments (test particles, tidal forces, orbits) | **Completed — awaiting your review** | Light, probes and stars launched next to the hole on two labelled physics models, drawn *through* the ray tracer so they are lensed like everything else; tidal forces and star disruption. Items in §2g; what was *not* done is listed there. Adds an emission volume to the shader (P-25) |
 | 08 | Cinematic mode (first-person, gamified) | **Completed — awaiting your review** | Fly mode: a pilot moving at relativistic speed inside the Kerr ray tracer (aberration, Doppler, the ship as a geodesic with burns), five missions, a scripted descent, a cockpit with HUD and procedural sound. Items in §2h; what was *not* done is listed there. Adds a moving-observer path to the shader (P-27) |
-| 09 | Optimisation and release | Not started | |
+| 09 | Optimisation and release | **Completed — awaiting your review** | Version 1.0.0: adaptive resolution, phone controls, offline start, code split, no source map, publish workflow (GitHub Pages + release zip). Items in §2i; what was *not* done is listed there. P-31 |
 
 ## 2. Milestone 01 — items
 
@@ -168,7 +168,25 @@ Scope note (P-27 – P-30): the roadmap line is "Cinematic mode"; you asked for 
 | 8.07 | **Procedural sound** (Q-05) | **Completed, not verified by ear** | starts without a console error in the browser tests; levels not judged |
 | 8.08 | Docs: P-27 – P-30, physics specification §7.1, V-26 – V-29, rendering research §3.7, this list, TESTING | **Completed** | this commit |
 
-**Not done (stated honestly):** the shuttle and cockpit are simple procedural models, not authored art, and the ship is not lensed by the hole (it is drawn over the picture, lit from the hole's direction, P-30); in the cockpit view the dashboard hides the lower part of the picture; nothing is drawn from *inside* the horizon (the run ends and fades at r₊ + 0.01 M); the sky's beaming is a visual approximation (the disk's frequency shift is exact); for a pilot in the photon region at non-zero spin a thin band at the shadow's edge is approximate; the missions' fuel budgets are not shown sufficient by an exhaustive play-through; touch controls for flying (a phone can open the menu and the cockpit, but there is no on-screen stick); the sound has not been heard by anyone; gamepad; saving scores; frame time in flight is a few ms above the observatory's (HUD, shadow table per frame); one GPU / driver only.
+**Not done (stated honestly):** the shuttle and cockpit are simple procedural models, not authored art, and the ship is not lensed by the hole (it is drawn over the picture, lit from the hole's direction, P-30); in the cockpit view the dashboard hides the lower part of the picture; nothing is drawn from *inside* the horizon (the run ends and fades at r₊ + 0.01 M); the sky's beaming is a visual approximation (the disk's frequency shift is exact); for a pilot in the photon region at non-zero spin a thin band at the shadow's edge is approximate; the missions' fuel budgets are not shown sufficient by an exhaustive play-through; touch controls for flying (added in Milestone 09: buttons and drag to look; there is still no analogue stick); the sound has not been heard by anyone; gamepad; saving scores; frame time in flight is a few ms above the observatory's (HUD, shadow table per frame); one GPU / driver only.
+
+## 2i. Milestone 09 — items
+
+Scope note (P-31): "Desktop optimization, mobile fallback, browser testing, performance profiling, production build, deployment".
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 9.01 | **Adaptive resolution** for slow GPUs, with a switch and a readout | **Verified** | `adaptiveResolution.test.ts` (8); `robustness.spec.ts`: with a 45 ms-per-frame main thread the buffer shrinks and returns; a paused scene redrawn now and then stays at full size |
+| 9.02 | **Robustness**: lost graphics context restored; error screen instead of a blank page; compile timer on the loading message | **Verified** (context loss); **Completed** (error screen and timer are not exercised by a test) | `robustness.spec.ts` |
+| 9.03 | **Accessibility**: every control named in every mode, no duplicate ids, visible keyboard focus | **Verified** | `robustness.spec.ts`; not tried with a screen reader |
+| 9.04 | **Phones**: Low preset on touch screens, on-screen flight buttons, drag to look, every mission reachable at 844×390, 667×375, 390×844 and 360×640, no overlapping controls | **Verified in emulation** | `robustness.spec.ts`; no real phone was used |
+| 9.05 | **Production build**: three.js and React in their own files, source map removed, size budget | **Verified** | `scripts/check-bundle.mjs` |
+| 9.06 | **Offline start** and install manifest | **Verified** | `release.spec.ts`: the server is shut down and the page starts again |
+| 9.07 | **Published build** works below a sub-path, loads nothing from elsewhere, has no debug handle | **Verified** | `release.spec.ts` |
+| 9.08 | **Publish workflow**, third-party notices, README, version 1.0.0 | **Completed** | the workflow's own run on GitHub is its test |
+| 9.09 | **Start-up time** investigated | **Completed (no improvement)** | §4 item 12 |
+
+**Not done (stated honestly):** the shader still takes long to compile; Firefox and Safari were not tried; no real phone, one Windows machine and one GPU; no screen-reader pass; no licence chosen; GitHub Pages must be switched on by the owner; the sound has still not been heard by anyone.
 
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
@@ -177,7 +195,8 @@ Scope note (P-27 – P-30): the roadmap line is "Cinematic mode"; you asked for 
 | Q-01 | Missing links: Kerr Black Hole Ray Tracer, Algometrix, Tal Porat, NASA lensing page; `part 3.txt` is empty |
 | Q-02 | Licence/provenance of `ref/` images (kept as reference only; never shipped) |
 | Q-03 | Naming overlap with a public project called "Singularity — An Interactive Black Hole Observatory" |
-| Q-04…Q-07 | Deployment target, sound design (provisionally: synthesised, P-30), browser matrix, MCP servers |
+| Q-05…Q-07 | Sound design (provisionally: synthesised, P-30), browser matrix, MCP servers. Q-04 (deployment) is answered by P-31 |
+| Licence | **No licence has been chosen.** The repository is public; without a licence file others may look but not reuse. Tell me which one (for example MIT) if you want it open |
 | P-05 | **Done at your request (2026-12-20):** git repository created and pushed to your GitHub repository (`main`). See P-17 for what is and is not published |
 | Review gate | Approach C is now **in use**; please confirm it (`RENDERING_RESEARCH.md` §3.4) |
 | C-08 | Doppler default: 30 % (artistic, current) or 100 % (physical)? |
@@ -191,13 +210,13 @@ Scope note (P-27 – P-30): the roadmap line is "Cinematic mode"; you asked for 
 3a. Rays that exhaust the step budget (160–448 by quality) belong to ever-thinner higher-order ring images, sub-pixel at the default views. They are drawn with the sky in their current direction and the analytic Bardeen shadow table decides the edge, so the edge is exact and only a band ≲ 1.5 px outside it is approximate. Rays within ≈ 1.5 % of the critical curve can flip between captured and escaped under float32 rounding — the tests exclude them.
 3b. Observer must stay outside r = 3 M (camera clamp); the GPU solver is float32 and has only been tested on one GPU/driver.
 4. The sky is procedural, not a measured star map.
-5. The production build emits a source map (4 MB); disable or move it in Milestone 09.
-6. The bundle (≈ 219 kB gzip) is dominated by three.js; no code-splitting yet.
-7. Tested on Chromium (Edge) only.
+5. The production build ships no source map; build with `npx vite build --sourcemap` to debug it.
+6. About 281 kB of gzipped JavaScript, more than half of it three.js.
+7. Tested on desktop Edge and Chrome on Windows, one GPU. Firefox and Safari have not been tried; phones only in emulation.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera, the visual settings and the spin (`sp`) — not time or pause.
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
-14. **Fly mode (Milestone 08):** see §2h "Not done": nothing is drawn from inside the horizon, the sky's beaming is approximate, the missions are not exhaustively play-tested, there are no touch flight controls, and the sound has not been heard.
+14. **Fly mode (Milestone 08):** see §2h "Not done": nothing is drawn from inside the horizon, the sky's beaming is approximate, the missions are not exhaustively play-tested, touch flying is checked only in emulation, and the sound has not been heard.
 13. **Experiments (Milestone 07):** see §2g "Not done". The markers are a snapshot, drawn at least one voxel of the 96³ volume wide, and nothing beyond 80 M is drawn; the simplified model is an approximation by design.
-12. **Start-up time:** the ray-tracing shader takes ≈ 19 s to compile on the test GPU (AMD integrated, ANGLE/D3D11), longer on a cold start; the page shows its loading state meanwhile. Milestone 09 (optimisation) should use parallel shader compilation and a cheaper first frame.
+12. **Start-up time:** on the test GPU (AMD integrated, ANGLE/D3D11) the first visit takes ≈ 27 s before the picture appears, later visits ≈ 14 s (measured with a 1440×900 window in Edge); other GPUs were not measured. The loading message counts the seconds. Measured in Milestone 09: replacing the sky by a constant gives ≈ 13 s, replacing the disk shading ≈ 12 s, while a shorter step loop, fewer call sites in the sky noise, tighter loop bounds and disabling optimisation changed nothing useful. The cost is in the size of the shader itself; reducing it means a simpler picture or a two-stage start (a plain shader first, the full one swapped in), neither of which was done.
 11. **Hot spots are a visual model**: fixed size, no shear or decay, no light-travel delay, six fixed orbits; a spot whose orbit lies outside a shrunken disk is simply not visible. The rotation speed is a visual multiplier (1× ≈ 20 s per innermost orbit), not real time — the real period is shown in Physics → Scales.
 10. Colour schemes recolour the disk only; the sky, the glow and the amber overlays keep their colours. The Blackbody colour uses a visualisation temperature scale (6 000 K nominal peak), not a model of a real disk spectrum; no spectral lines, band-limited detector response or colour-blind simulation.

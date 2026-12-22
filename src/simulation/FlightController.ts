@@ -316,13 +316,26 @@ export class FlightController {
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
     const el = this.canvas;
-    const pointerDown = () => {
+    // A finger reports positions reliably in every browser, movementX does not; so touch looking is done from positions.
+    let finger: { id: number; x: number; y: number } | null = null;
+    const pointerDown = (e: PointerEvent) => {
       if (flightStore.getState().phase === 'menu') return;
       el.focus({ preventScroll: true });
+      if (e.pointerType === 'touch') {
+        finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
       if (document.pointerLockElement !== el) void (el.requestPointerLock?.() as Promise<void> | undefined)?.catch?.(() => undefined);
     };
     const pointerMove = (e: PointerEvent) => {
       if (flightStore.getState().phase === 'menu') return;
+      if (e.pointerType === 'touch') {
+        if (finger?.id !== e.pointerId) return;
+        this.lookDx += e.clientX - finger.x;
+        this.lookDy += e.clientY - finger.y;
+        finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        return;
+      }
       if (document.pointerLockElement === el || e.buttons > 0) {
         this.lookDx += e.movementX;
         this.lookDy += e.movementY;

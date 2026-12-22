@@ -11,6 +11,7 @@ import type { ShaderConstants } from '../rendering/materials/BlackHoleMaterial';
 import { experimentStore } from '../stores/experimentStore';
 import { simulationStore } from '../stores/simulationStore';
 import { uiStore } from '../stores/uiStore';
+import { AdaptiveResolution } from './adaptiveResolution';
 import { BlackHoleRenderer } from './BlackHoleRenderer';
 import { FlightController } from './FlightController';
 import type { DebugMode, ExperimentFrame, FrameInputs, PilotFrame } from './BlackHoleScene';
@@ -27,6 +28,8 @@ import {
 
 type Store = typeof simulationStore;
 
+/** A gap longer than this between two drawn frames is a stall (tab switch, breakpoint), not a frame time. */
+const STALL_MS = 1000;
 const TELEMETRY_INTERVAL_MS = 250;
 
 /**
@@ -95,7 +98,13 @@ export class SimulationController {
   private lastTelemetry = 0;
   private lastFps = 0;
   private lastFrameMs = 0;
+  /** Intervals between consecutive drawn frames since the last telemetry: what the adaptive resolution judges. */
+  private busyFrames = 0;
+  private busyMs = 0;
+  private drewLastTick = false;
   private lastFrame: FrameInputs | null = null;
+  /** Lowers the pixel count when frames are slow and restores it when they are fast (see adaptiveResolution.ts). */
+  private readonly adaptive = new AdaptiveResolution();
 
   /** The first-person game: the ship, the pilot's controls and the missions (Milestone 08). */
   readonly flight: FlightController;
@@ -154,6 +163,10 @@ export class SimulationController {
       this.dirty = true;
     });
     this.unsubscribeUi = uiStore.subscribe((state, prev) => {
+      if (state.adaptive !== prev.adaptive && !state.adaptive && this.adaptive.scale !== 1) {
+        this.adaptive.reset();
+        this.applySize();
+      }
       if (state.mode === prev.mode) return;
       if (state.mode === 'flight') this.flight.enterMenu();
       else if (prev.mode === 'flight') this.flight.end();
@@ -411,7 +424,8 @@ export class SimulationController {
     if (!this.running) return;
     this.raf = requestAnimationFrame(this.frame);
 
-    const dt = Math.min(MAX_FRAME_DT, Math.max(0, (now - this.lastNow) / 1000));
+    const interval = Math.max(0, now - this.lastNow);
+    const dt = Math.min(MAX_FRAME_DT, interval / 1000);
     this.lastNow = now;
 
     const { params } = this.store.getState();
@@ -445,6 +459,12 @@ export class SimulationController {
     }
 
     if (rendered) this.windowFrames += 1;
+    // Only back-to-back frames say how fast the GPU is: a still scene is drawn now and then, and the gaps mean nothing.
+    if (rendered && this.drewLastTick && interval < STALL_MS) {
+      this.busyFrames += 1;
+      this.busyMs += interval;
+    }
+    this.drewLastTick = rendered;
     if (now - this.lastTelemetry >= TELEMETRY_INTERVAL_MS) {
       this.publishTelemetry(now);
       if (this.experiment.bodies.length > 0) this.publishExperiments();
@@ -511,6 +531,12 @@ export class SimulationController {
       }
     }
     const idle = this.windowFrames === 0;
+    if (uiStore.getState().adaptive && !this.contextLost) {
+      const next = this.adaptive.update(this.busyFrames, this.busyMs);
+      if (next !== null) this.applySize();
+    }
+    this.busyFrames = 0;
+    this.busyMs = 0;
     const info = this.renderer.info;
     const telemetry: Telemetry = {
       fps: idle ? 0 : this.lastFps,
@@ -519,6 +545,7 @@ export class SimulationController {
       width: info.drawingBufferWidth,
       height: info.drawingBufferHeight,
       pixelRatio: info.pixelRatio,
+      adaptiveScale: this.adaptive.scale,
       gpu: info.gpu,
       software: info.software,
       simTime: this.simTime,
@@ -533,7 +560,7 @@ export class SimulationController {
   private applySize(): void {
     const budget = QUALITY_BUDGETS[this.store.getState().params.quality];
     const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-    const pixelRatio = Math.min(dpr, budget.maxPixelRatio) * budget.renderScale;
+    const pixelRatio = Math.min(dpr, budget.maxPixelRatio) * budget.renderScale * this.adaptive.scale;
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     if (w < 1 || h < 1) return;

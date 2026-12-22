@@ -188,3 +188,16 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 **Not done.** See `TASKS.md` §2h: nothing is drawn from inside the horizon; the sky's beaming is approximate; a thin band at the shadow's edge is approximate for a pilot in the photon region at non-zero spin; the ship is not lensed and is simple procedural art; the missions' fuel budgets are not proved by a full play-through; touch controls, gamepad, saved scores; the sound has not been heard; one GPU / driver only.
 
 **Next.** Milestone 09 (optimisation and release) waits for your go-ahead.
+
+## 2026-12-22 — Milestone 09 (Optimisation and release, version 1.0.0)
+
+**Scope.** "Do the 9th and ship the product": make it hold up on other machines and publish it. Decision P-31.
+
+**Built.** Adaptive resolution (frame-time governor on the pixel ratio only); touch flight buttons, drag to look and the Low preset on touch screens; a service worker for offline start and an install manifest; three.js and React split into their own files, source map removed, a size budget; an error screen for interface crashes; a compile timer on the loading message; a workflow that checks, builds and publishes; README and third-party notices.
+
+**Start-up time: investigated, not reduced.** Measured on the test GPU, cold: 27.1 s as it is; 13.2 s with the sky replaced by a constant; 11.8 s with the disk shading replaced; 29.5 s with the step loop cut from 512 to 64 (so the loop bound is not it). Single call sites for the star layers (27.3 s), dynamic loop bounds (31.0 s) and `#pragma optimize(off)` (27.7 s) did not help and were reverted. A second visit with the same browser profile takes ≈ 14 s. The honest fix is a two-stage start, which is a bigger change than this milestone; the loading message now counts the seconds.
+
+**What the tests found (real bugs).** (1) On a phone held sideways the sixth mission was cut off and could not be reached (nothing may scroll), so the menu has a short-screen layout. (2) On an upright phone the top buttons lay over the mission card. (3) A touch button that could not capture its pointer never fired. (4) A mission hint named the wrong key (V for "face your velocity"; it is G). (5) The first governor divided wall time by frames drawn: the app draws only when something changes, so nudging a paused scene looked like a slow GPU and dropped a fast machine to 61 % resolution (and it ignored machines below 8 frames a second). It now judges only back-to-back frames. (6) The new switch made the Settings box 19 px too tall at 1280×720, caught by the old no-scroll audit. Found by reading, before they could bite: the GitHub Pages environment refuses deployments from tags (the workflow now publishes from `main` only), and a host that sends `Vary: Origin` could make the offline cache miss (matching now ignores it).
+
+**Not done.** See `TASKS.md` §2i: Firefox, Safari, real phones, other GPUs, a screen-reader pass, a licence; GitHub Pages has to be switched on by the owner.
+

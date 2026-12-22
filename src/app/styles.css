@@ -245,6 +245,7 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius
 
 .status-toast { position: absolute; top: 72px; left: 0; right: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 32px); text-align: center; padding: 7px 16px; border-radius: 999px; color: var(--dim); z-index: 6; }
 .status-toast.warn { color: var(--warn); }
+.status-toast.loading { display: flex; flex-direction: column; gap: 2px; border-radius: 18px; max-width: min(460px, calc(100% - 32px)); }
 .status-card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); padding: 24px 26px; border-radius: 28px; z-index: 7; }
 .status-card h2 { font-size: 17px; margin-bottom: 8px; }
 .status-card p { color: var(--dim); margin-bottom: 10px; }
@@ -263,6 +264,9 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius
   .panel-note, .control-hint { display: none; }
   .readouts { gap: 5px; }
   .physics-panel { padding: 12px 18px 14px; }
+  .popover { padding: 10px 18px 12px; }
+  .popover-section { margin-top: 8px; padding-top: 8px; }
+  .shortcuts { row-gap: 4px; }
 }
 
 /* ── Small screens: panels become drawers, one at a time ────────────────────────────────────── */
@@ -393,6 +397,33 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius
 @media (max-width: 720px) { .fl-mission { top: 10px; } }
 
 /* ── Fly mode: the ship is a 3-D model drawn over the picture (Milestone 08); here only what sits on the glass ── */
+.fl-touch { position: absolute; right: 10px; bottom: 34%; display: grid; grid-template-columns: repeat(3, 54px); gap: 8px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fl-touch-button { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--glass-fill); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--text); font: inherit; font-size: 11px; touch-action: none; }
+.fl-touch-button:active { background: var(--glass-fill-strong, rgba(255, 255, 255, 0.18)); }
+/* Upright phone: the mission card sits under the buttons, and the controls move down to the thumbs, below the window. */
+@media (max-width: 560px) {
+  .fl-mission { top: 46px; width: min(270px, calc(100% - 20px)); }
+}
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+  .fl-hud.view-cockpit .fl-touch { bottom: 24px; }
+  .fl-hud.view-chase .fl-touch { bottom: 124px; }
+}
+/* The browser's own tap flash is a blue box; buttons have their own pressed look. */
+html { -webkit-tap-highlight-color: transparent; }
+/* A touch screen has no keyboard to explain. */
+@media (pointer: coarse) { .fl-keys-list, .fl-keys { display: none; } }
+/* A phone held sideways: every mission must stay in view (nothing may scroll), so the extras go and the rows tighten. */
+@media (max-height: 520px) {
+  .fl-menu { top: 64px; max-height: calc(100% - 72px); padding: 10px 16px; }
+  .fl-menu > .eyebrow, .fl-lede, .fl-keys-list { display: none; }
+  .fl-title { font-size: 16px; }
+  .fl-missions { gap: 2px; }
+  .fl-mission-row { padding: 5px 10px; font-size: 12px; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  .fl-menu-body { grid-template-columns: 190px 1fr; gap: 14px; }
+  .fl-missions { grid-template-columns: 1fr; }
+}
 .fl-corner { flex-wrap: nowrap; }
 .fl-corner .chip { white-space: nowrap; }
 .fl-hud.view-cockpit .fl-cluster { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-width: 0; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); border: 0; opacity: 0; pointer-events: none; }

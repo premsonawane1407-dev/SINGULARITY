@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useSimulationController } from '../../app/providers/SimulationProvider';
 import { MISSIONS, MISSION_ORDER, type MissionId } from '../../game/missions';
 import { TOUR } from '../../game/landmarks';
@@ -100,6 +101,52 @@ function FlightMenu() {
 function Marker({ m, className, label }: { m: FlightMarker; className: string; label: string }) {
   if (!m.front || Math.abs(m.x) > 1.12 || Math.abs(m.y) > 1.12) return null;
   return <span className={`fl-marker ${className}`} style={{ left: `${((m.x + 1) / 2) * 100}%`, top: `${((1 - m.y) / 2) * 100}%` }} role="img" aria-label={label} />;
+}
+
+/** Touch controls: a phone has no keyboard, so the pilot's keys get buttons (shown for coarse pointers only). Drag the picture to look. */
+const TOUCH_BUTTONS: ReadonlyArray<readonly [id: string, label: string, code: string]> = [
+  ['up', 'Up', 'Space'],
+  ['thrust', 'Thrust', 'KeyW'],
+  ['boost', 'Boost', 'ShiftLeft'],
+  ['down', 'Down', 'KeyC'],
+  ['reverse', 'Back', 'KeyS'],
+  ['brake', 'Brake', 'KeyX'],
+  ['face-hole', 'Hole', 'KeyT'],
+  ['face-velocity', 'Path', 'KeyG'],
+];
+
+function TouchPad() {
+  const controller = useSimulationController();
+  const [coarse] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches === true);
+  if (!coarse) return null;
+  const press = (code: string, down: boolean) => controller?.flight.setKey(code, down);
+  return (
+    <div className="fl-touch" role="group" aria-label="Flight controls">
+      {TOUCH_BUTTONS.map(([id, label, code]) => (
+        <button
+          key={id}
+          type="button"
+          className="fl-touch-button"
+          aria-label={label}
+          data-testid={`flight-touch-${id}`}
+          onPointerDown={(e) => {
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // A pointer the browser no longer tracks cannot be captured. The button must still work.
+            }
+            press(code, true);
+          }}
+          onPointerUp={() => press(code, false)}
+          onPointerCancel={() => press(code, false)}
+          onLostPointerCapture={() => press(code, false)}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function FlightHud() {
@@ -224,6 +271,8 @@ function FlightHud() {
           </div>
         </div>
       ) : null}
+
+      {!autopilot ? <TouchPad /> : null}
 
       <ul className="fl-keys" aria-label="Controls">
         {KEYS.slice(0, 6).map(([k, d]) => (

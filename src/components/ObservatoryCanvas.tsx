@@ -21,6 +21,9 @@ export function ObservatoryCanvas() {
     if (!container) return;
     const { setStatus } = simulationStore.getState();
 
+    // A phone or tablet starts at the Low preset (60 % resolution, 160 steps); a shared link below can still say otherwise.
+    if (window.matchMedia?.('(pointer: coarse)').matches === true) simulationStore.getState().setQuality('low');
+
     // A shared link (#v=1&…) sets the parameters before the first frame; the camera is placed right after.
     const shared = decodeShareState(window.location.hash);
     if (shared.recognised) {

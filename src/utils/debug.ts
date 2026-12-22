@@ -1,5 +1,6 @@
 import type { SimulationController } from '../simulation/SimulationController';
 import { simulationStore } from '../stores/simulationStore';
+import { uiStore } from '../stores/uiStore';
 
 declare global {
   interface Window {
@@ -8,6 +9,8 @@ declare global {
       controller: SimulationController;
       /** The vanilla simulation store: tests set parameters directly through its actions. */
       store: typeof simulationStore;
+      /** The vanilla interface store (mode, panels, adaptive resolution). */
+      ui: typeof uiStore;
       getTelemetry: () => ReturnType<typeof simulationStore.getState>['telemetry'];
       getStatus: () => ReturnType<typeof simulationStore.getState>['status'];
     };
@@ -23,6 +26,7 @@ export function installDebugHandle(controller: SimulationController): void {
   window.__SINGULARITY__ = {
     controller,
     store: simulationStore,
+    ui: uiStore,
     getTelemetry: () => simulationStore.getState().telemetry,
     getStatus: () => simulationStore.getState().status,
   };

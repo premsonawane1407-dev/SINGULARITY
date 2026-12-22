@@ -1,12 +1,12 @@
 # Asset Credits and Licences
 
-_Updated 2026-12-20. Principle: nothing third-party is shipped unless its licence is verified and recorded here._
+_Updated 2026-12-22. Principle: nothing third-party is shipped unless its licence is verified and recorded here._
 
 ## 1. What the shipped application contains
 
 | Item | Source | Licence / status |
 |---|---|---|
-| Application code, shaders, UI icons (inline SVG), logo mark, CSS | written for this project | project's own |
+| Application code, shaders, UI icons (inline SVG), logo mark, install icon (`public/icon.svg`), CSS | written for this project | project's own |
 | Procedural starfield, galactic band, nebulae | generated in the shader from noise functions | project's own; no textures, no star catalogue |
 | Fonts | system font stack (`Segoe UI Variable`, `system-ui`, …) | nothing bundled or downloaded |
 | Images, audio, 3-D models, videos | **none** | — |

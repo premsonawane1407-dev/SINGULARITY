@@ -79,6 +79,7 @@ _2026-12-20. This file separates what the user has **decided** from what is only
 | P-28 | **Ship, fuel, clocks and missions.** The ship is a geodesic with *burns*: a burn adds a velocity δ (measured by the pilot) to the ship's velocity β by relativistic velocity addition and restarts the geodesic from the same spot with the new velocity; a continuous thrust is many small burns. Fuel is a budget of **rapidity** (the relativistic rocket equation: a burn of δ, measured in the pilot's own frame, costs atanh |δ| in any direction; one tank is 1.6 – 6 rapidity depending on the mission; the speed is capped at 0.99999 c), so the tank limits Δv honestly, without a mass model. The game clock runs in the ship's *proper* time (one real second at 1× = 4.6 M of ship time, the same number as the disk's visual clock far away); the distant clock — the disk, the hot spots, the experiment bodies — follows the ship's *coordinate* time, so deep in the well the outside world runs visibly faster. Five missions (free flight, the dive, park at the ISCO, time debt, edge of no return) plus a scripted "descent" tour with captions; the run ends when the ship reaches r₊ + 0.01 M (the horizon), is lost beyond 400 M or (missions only) feels a lethal tide (200 g across 2 m). Landmarks (ergosphere, ISCO, photon region, horizon) are announced once as they are crossed, with 4 % hysteresis. | The brief asks for a *gamified* first-person experience; the rules had to come from the physics, not be added on top. The fuel budgets of the missions were estimated by hand and by a few simulations, **not** exhaustively play-tested (stated in `TASKS.md` §2h). |
 | P-29 | **What the pilot's picture does not show, stated rather than hidden.** (a) Nothing is drawn from *inside* the horizon: reaching r₊ + 0.01 M ends the run and fades to black (a view from inside needs a different ray model; it is not implemented). (b) The disk's frequency shift is exact (the pilot's D multiplies the ZAMO's g); the *sky* is not: stars are given a visual beaming — brightness × D^1.6 clamped to 0.04 … 12 and a blue / red tint ∝ D^(±0.5) — a compression of the physical D⁴ for a blackbody surface, a choice the panel states. (c) Camera minimum distance (P-03, 3 M) does not apply to the pilot; the ship may go to the horizon. (d) For a pilot inside the photon region at non-zero spin the analytic Kerr shadow table (used only to mask the last pixels at the shadow's edge) lists inward-looking directions only, so a thin band at the edge is approximate there (spin 0 uses the exact formula). | These are the places where the first-person picture is an approximation; each is also listed in `PHYSICS_SPECIFICATION.md` §10. |
 | P-30 | **Fly is a fourth mode with a real 3D shuttle and cockpit (hotkey F); sound is synthesised.** The top bar gains "Fly". The menu lists the tour and the five missions. You fly a shuttle and can look at it two ways: **cockpit view** (first person, from the pilot's seat: canopy struts, roof panels, a dashboard with three screens that show the real instrument readings, side consoles, two seats) and **chase view** (third person, the camera behind and above the shuttle, which turns visibly because the camera follows the ship's attitude with a 0.22 s lag; the engines' plumes grow with thrust). **V switches between them** (also a "View" chip). Both are drawn as a second Three.js scene *over* the ray-traced picture (the renderer now has a depth buffer, `depth: true`, cleared before the ship is drawn); the ship never goes through the ray tracer, because it is metres across and the hole is millions of kilometres (it is therefore not lensed, and is lit by a directional light from the hole's apparent direction, dimming with distance). The shuttle and the cockpit are **procedural geometry** (no assets, no licences): the shapes are my own interpretation of your reference pictures and are simple. A HUD (mission card, markers for the direction of travel, its opposite and the hole, captions, a result card) sits over both. Everything is neutral glass (D-19), nothing scrolls (D-20), and it fits 1440×900, 1280×720 and 390×844. Controls: W S A D thrust, Space / C up / down, Shift afterburner, X brake, Q E roll, mouse look (pointer lock or drag), T face the hole, G face the velocity, V cockpit / chase view, P pause, M sound, I hint, Esc back. The tour opens in the chase view, the missions in the cockpit. **Sound (resolves Q-05, as my recommendation): procedural Web Audio synthesis** — a drone that deepens with depth and tide, wind that rises with speed, an engine; no recorded assets, nothing to license, nothing to download, off with M. It starts only after the click that begins a flight. I cannot hear it: its levels are untested by ear. | You asked for "an actual space shuttle" you control, switchable between third and first person, and the feel of sitting in a control room looking out through the glass; a procedural soundscape fits the "no assets, works offline" rule. |
+| P-31 | **Release 1.0.0 (Milestone 09, "do the 9th and ship the product").** *Hosting:* GitHub Pages, published by a GitHub Actions workflow that type-checks, unit-tests, builds and checks the size budget first; tags `v*` get a release with the site as a zip (answers Q-04). Pages itself has to be switched on by the owner. *Offline:* a small hand-written service worker caches the built files; no library. *Slow machines:* **adaptive resolution** lowers the drawing buffer (down to 45 % of the preset's pixels) when a one-second window averages over 34 ms a frame and raises it again after six fast ones; it never changes the integration or the physics, is shown in the bottom bar when active, can be switched off, and is off under test automation so that pixel tests stay deterministic. *Phones:* touch flight controls and the Low preset by default. *Not done:* the shader's start-up time was investigated and not reduced (see `TASKS.md` §4); **no licence has been chosen** — until the owner adds one, all rights are reserved. | What "optimisation and release" needs in order to be usable by someone who is not us, without adding services, cost or dependencies (D-12). |
 
 ## D. Open questions for the user
 
@@ -87,9 +88,9 @@ _2026-12-20. This file separates what the user has **decided** from what is only
 | Q-01 | The URLs for **Kerr Black Hole Ray Tracer**, **Algometrix Blackhole Simulator**, **Tal Porat's ray tracer**, and the NASA / "Gravitational Lensing by Black Holes" links were not preserved, and `part 3.txt` is empty. Please paste the links (or say where they are). Candidates found by search are listed in `REFERENCE_STUDY.md` §6 but are *unconfirmed*. |
 | Q-02 | Provenance / licence of the six `ref/` images — fine as private visual references only? (They will not be shipped.) |
 | Q-03 | A GitHub project called "**Singularity — An Interactive Black Hole Observatory**" (PoojaAgarwal2003/black-hole-explorer, Three.js + TypeScript, no licence file) is very close in name and structure to this brief. Is that the "Black Hole Explorer" in the origin chat? We will not reuse its code; is the naming overlap acceptable? |
-| Q-04 | Deployment target for Milestone 09 (GitHub Pages, Netlify, Vercel, own host)? |
+| Q-04 | Deployment target for Milestone 09? **Answered with GitHub Pages (P-31).** Say so if you want another host; the build is plain static files. |
 | Q-05 | Sound design (M08): procedural Web Audio synthesis (no assets, my recommendation) or licensed recorded audio? **Provisionally answered with my recommendation (P-30): synthesis. Please confirm or say otherwise.** |
-| Q-06 | Minimum browser/device matrix to promise (e.g. latest Chrome/Edge/Firefox/Safari desktop; which phones)? |
+| Q-06 | Minimum browser/device matrix to promise? **Still open.** What has been run: desktop Edge and Chrome on one Windows machine; phones only in emulation; Firefox and Safari not at all. |
 | Q-07 | Should Context7/Playwright MCP servers be installed in the development environment? (Not needed for M01.) |
 
 ## E. Requirements register
@@ -100,42 +101,42 @@ _2026-12-20. This file separates what the user has **decided** from what is only
 | ID | Requirement | Pri | Milestone | State |
 |---|---|---|---|---|
 | R-RND-01 | Real-time WebGL2 renderer inside a responsive canvas; graceful message if WebGL2 missing | M | 01 | Verified in M01 |
-| R-RND-02 | Dark event-horizon **shadow**, no visible solid sphere; horizon distinguished from shadow | M | 01 (analytic shadow) / 03 (integrated) | Analytic shadow in M01 |
-| R-RND-03 | Procedural starfield (+ galaxies, sparse nebula) | M | 01 stars / 02 galaxies | Stars in M01 |
-| R-RND-04 | Procedural turbulent, temperature-coloured accretion disk, inner brightness, outer fade | M | 02 | Not started |
-| R-RND-05 | Photon-ring approximation, then real photon ring incl. higher orders | M | 02 / 03 / 05 | Not started |
-| R-RND-06 | Gravitational lensing by numerical ray integration (background + disk far side) | M | 03 | Not started |
-| R-RND-07 | Gravitational redshift; relativistic Doppler shift and beaming | M | 05 | Not started |
-| R-RND-08 | Bloom, tone mapping, colour grading | M | 02 | Pipeline in M01, bloom in M02 |
-| R-RND-09 | Procedural plasma turbulence | S | 05 | Not started |
-| R-RND-10 | Kerr: spin-dependent geometry, frame dragging | M | 06 | Not started |
+| R-RND-02 | Dark event-horizon **shadow**, no visible solid sphere; horizon distinguished from shadow | M | 01 (analytic shadow) / 03 (integrated) | Done (integrated shadow, M03) |
+| R-RND-03 | Procedural starfield (+ galaxies, sparse nebula) | M | 01 stars / 02 galaxies | Stars and galactic band done; separate galaxies not drawn |
+| R-RND-04 | Procedural turbulent, temperature-coloured accretion disk, inner brightness, outer fade | M | 02 | Done (M02, M05) |
+| R-RND-05 | Photon-ring approximation, then real photon ring incl. higher orders | M | 02 / 03 / 05 | Real photon ring incl. higher orders (M03, M05) |
+| R-RND-06 | Gravitational lensing by numerical ray integration (background + disk far side) | M | 03 | Done (M03) |
+| R-RND-07 | Gravitational redshift; relativistic Doppler shift and beaming | M | 05 | Done; Doppler beaming damped by default (C-08) |
+| R-RND-08 | Bloom, tone mapping, colour grading | M | 02 | Bloom and tone mapping done |
+| R-RND-09 | Procedural plasma turbulence | S | 05 | Done (M05) |
+| R-RND-10 | Kerr: spin-dependent geometry, frame dragging | M | 06 | Done (M06) |
 ### E2. Interaction & UI
 | ID | Requirement | Pri | Milestone | State |
 |---|---|---|---|---|
-| R-UI-01 | Mouse orbit, wheel zoom, right-drag pan, touch gestures, smooth damping | M | 01 | Verified in M01 |
+| R-UI-01 | Mouse orbit, wheel zoom, right-drag pan, touch gestures, smooth damping | M | 01 | Done |
 | R-UI-02 | Presets: face-on, edge-on, side, close-up, wide, cinematic approach | M | 01 (transitions) / 08 (scripted tour) | M01 |
 | R-UI-03 | Camera cannot clip into the hole or misbehave near the horizon | M | 01 | M01 (min 3 M) |
 | R-UI-04 | Observatory shell: top bar, left info panel, right controls, bottom transport | M | 01 | M01 |
 | R-UI-05 | Pause/resume, time multiplier | M | 01 (clock + auto-orbit) / 04 | M01 |
-| R-UI-06 | Mass, spin, temperature, brightness, rotation sliders | M | 04 (mass readouts in 01) | Partial |
-| R-UI-07 | Toggles: lensing, Doppler, starfield, photon ring | M | 01 (starfield) / 03–05 | Partial |
+| R-UI-06 | Mass, spin, temperature, brightness, rotation sliders | M | 04 (mass readouts in 01) | Done |
+| R-UI-07 | Toggles: lensing, Doppler, starfield, photon ring | M | 01 (starfield) / 03–05 | Done |
 | R-UI-08 | Physics-mode badge and Physics mode panel (equations + approximations) | M | 01 | M01 |
-| R-UI-09 | Accessible: keyboard, reduced motion, labels | S | 01→09 | Started |
-| R-UI-10 | Responsive layout, mobile fallback | M | 01 shell / 09 | Shell only |
+| R-UI-09 | Accessible: keyboard, reduced motion, labels | S | 01→09 | Keyboard, names, focus, reduced motion tested (M09); not tried with a screen reader |
+| R-UI-10 | Responsive layout, mobile fallback | M | 01 shell / 09 | Done in browser emulation (M09); no real phone tried |
 ### E3. Physics & experiments
 | ID | Requirement | Pri | Milestone | State |
 |---|---|---|---|---|
 | R-PHY-01 | Horizon, photon sphere, ISCO, critical impact parameter, shadow angular size (Schwarzschild) with unit tests | M | 01 | Verified in M01 |
-| R-PHY-02 | Schwarzschild null-geodesic integrator (CPU float64 reference + GPU), validated | M | 03 | Not started |
+| R-PHY-02 | Schwarzschild null-geodesic integrator (CPU float64 reference + GPU), validated | M | 03 | Done and validated (M03, replaced by the Kerr integrator in M06) |
 | R-PHY-03 | Kerr geodesics validated against references | M | 06 | Verified in M06 |
 | R-PHY-04 | Photon / test-particle launchers, orbits, capture, escape, tidal disruption; simplified vs full-geodesic modes labelled | M | 07 | Verified in M07 (P-23 – P-26) |
 ### E4. Engineering
 | ID | Requirement | Pri | Milestone | State |
 |---|---|---|---|---|
 | R-ENG-01 | Modular TS structure; renderer independent of React | M | 01 | Verified in M01 |
-| R-ENG-02 | Unit tests (Vitest) for numerics; E2E (Playwright) for the browser | M | 01→ | Started |
-| R-ENG-03 | Performance presets, adaptive resolution, DPR cap, telemetry | M | 01 (telemetry, DPR) / 09 | Partial |
+| R-ENG-02 | Unit tests (Vitest) for numerics; E2E (Playwright) for the browser | M | 01→ | In place: Vitest and Playwright |
+| R-ENG-03 | Performance presets, adaptive resolution, DPR cap, telemetry | M | 01 (telemetry, DPR) / 09 | Done: presets, adaptive resolution, DPR cap, telemetry (M09) |
 | R-ENG-04 | No major console errors; unsupported GPU handled | M | 01 | Verified in M01 |
 | R-ENG-05 | Every external asset licensed and credited (`ASSET_CREDITS.md`) | M | all | Started |
-| R-ENG-06 | Sound design, guided exploration, educational annotations | S | 08 | Not started |
-| R-ENG-07 | Production build + deployment | M | 09 | Build verified in M01 |
+| R-ENG-06 | Sound design, guided exploration, educational annotations | S | 08 | Sound and descent tour done (M08); in-scene annotations partial |
+| R-ENG-07 | Production build + deployment | M | 09 | Build and publish workflow done (M09); GitHub Pages must be switched on |

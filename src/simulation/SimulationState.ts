@@ -259,6 +259,8 @@ export interface Telemetry {
   width: number;
   height: number;
   pixelRatio: number;
+  /** Adaptive-resolution factor in [0.45, 1]; 1 = the quality preset's own size. */
+  adaptiveScale: number;
   gpu: string;
   software: boolean;
   /** Simulation clock, seconds (scaled by time multiplier, frozen while paused). */
@@ -273,6 +275,7 @@ export const INITIAL_TELEMETRY: Telemetry = {
   width: 0,
   height: 0,
   pixelRatio: 1,
+  adaptiveScale: 1,
   gpu: '—',
   software: false,
   simTime: 0,

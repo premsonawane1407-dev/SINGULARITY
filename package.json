@@ -1,6 +1,6 @@
 {
   "name": "the-singularity",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "THE SINGULARITY - Interactive 3D Black Hole Observatory",
   "private": true,
   "type": "module",
@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "test:release": "playwright test -c playwright.release.config.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

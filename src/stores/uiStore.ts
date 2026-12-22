@@ -10,6 +10,8 @@ export interface UiStoreState {
   /** Presentation mode: hides every panel so only the black hole remains. */
   interfaceHidden: boolean;
   settingsOpen: boolean;
+  /** Adaptive resolution: the renderer lowers its pixel count on its own when frames get slow (off under test automation). */
+  adaptive: boolean;
   /** Short, transient message ("Link copied"); clears itself. */
   notice: { id: number; text: string } | null;
 
@@ -19,9 +21,13 @@ export interface UiStoreState {
   toggleRight: () => void;
   toggleInterfaceHidden: () => void;
   setSettingsOpen: (open: boolean) => void;
+  setAdaptive: (on: boolean) => void;
 }
 
 let noticeCounter = 0;
+
+/** Browser tests compare pixels at a fixed size, so automation starts with the governor off (a test can switch it on). */
+const isAutomated = () => typeof navigator !== 'undefined' && navigator.webdriver === true;
 
 const isWide = () => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 980px)').matches === true;
 
@@ -31,6 +37,7 @@ export const uiStore = createStore<UiStoreState>()((set) => ({
   rightOpen: isWide(),
   interfaceHidden: false,
   settingsOpen: false,
+  adaptive: !isAutomated(),
   notice: null,
 
   showNotice: (text) => {
@@ -46,6 +53,7 @@ export const uiStore = createStore<UiStoreState>()((set) => ({
   toggleRight: () => set((s) => ({ rightOpen: !s.rightOpen, leftOpen: isWide() ? s.leftOpen : false })),
   toggleInterfaceHidden: () => set((s) => ({ interfaceHidden: !s.interfaceHidden })),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setAdaptive: (adaptive) => set({ adaptive }),
 }));
 
 export function useUiStore<T>(selector: (state: UiStoreState) => T): T {

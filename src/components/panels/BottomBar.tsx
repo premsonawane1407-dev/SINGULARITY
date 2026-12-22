@@ -70,6 +70,7 @@ export function BottomBar() {
           <span>{perf}</span>
           <span className="perf-sub">
             {telemetry.width}×{telemetry.height} · {QUALITY_BUDGETS[quality].label}
+            {telemetry.adaptiveScale < 0.995 ? ` · auto ${Math.round(telemetry.adaptiveScale * 100)} %` : ''}
           </span>
         </span>
       </div>

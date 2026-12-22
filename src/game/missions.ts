@@ -44,7 +44,7 @@ export const MISSIONS: Record<MissionId, MissionDef> = {
     world: { spin: 0.9, massSolar: 4.3e6 },
     start: { r: 30, polarDeg: 80, azimuthDeg: 200, headingDeg: 0, tiltDeg: 0, speedFactor: 1 },
     fuel: 6,
-    hints: ['Let go of the throttle and you fall on a geodesic: that is what free fall is.', 'Press T to turn towards the hole, V to turn along your velocity.'],
+    hints: ['Let go of the throttle and you fall on a geodesic: that is what free fall is.', 'Press T to turn towards the hole, G to turn along your velocity.'],
   },
   dive: {
     id: 'dive',

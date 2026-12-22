@@ -1,5 +1,22 @@
+import { useEffect, useState } from 'react';
 import { useSimulationStore } from '../../stores/simulationStore';
 import { useUiStore } from '../../stores/uiStore';
+
+/** The ray tracer is one large shader; compiling it takes seconds, and on some graphics cards the better part of a minute. */
+function Compiling() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const id = window.setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <div className="status-toast loading" role="status" data-testid="status-initializing">
+      <span>Compiling the ray tracer… {seconds} s</span>
+      {seconds >= 6 ? <span className="small dim"> The first visit can take up to half a minute on some graphics cards; later visits are faster.</span> : null}
+    </div>
+  );
+}
 
 /** Graceful handling for missing WebGL2, lost contexts and shader failures. */
 export function StatusOverlay() {
@@ -16,11 +33,7 @@ export function StatusOverlay() {
   }
 
   if (status === 'initializing') {
-    return (
-      <div className="status-toast" role="status" data-testid="status-initializing">
-        Compiling ray-tracing shader…
-      </div>
-    );
+    return <Compiling />;
   }
 
   if (status === 'context-lost') {
