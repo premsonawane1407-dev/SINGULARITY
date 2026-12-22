@@ -6,8 +6,9 @@
  *  - a rushing wind, band-passed noise whose level follows the speed (β²) and brightens with the Lorentz factor;
  *  - the engine, low-passed noise that follows the thrust, with a short rise and fall.
  *
- * It starts only after a user gesture (browsers refuse earlier) and is silent until `update` is called.
+ * It plays through the game's sound engine (so its volume sliders apply) and is silent until `update` is called.
  */
+import { sound } from './engine';
 
 export interface AudioLevels {
   /** 0 … 1 */
@@ -39,16 +40,11 @@ export class FlightAudio {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
-  /** Create (first time) and resume the audio graph. Call from a click or key press. */
+  /** Build the ship's layers on the game's audio graph (first time). Call from a click or key press. */
   start(): void {
-    const Ctor = typeof window === 'undefined' ? undefined : window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    try {
-      if (!this.ctx) this.build(new Ctor());
-      void this.ctx?.resume();
-    } catch {
-      this.ctx = null; // no audio: the game is silent, nothing else changes
-    }
+    sound.unlock();
+    const output = sound.output();
+    if (output && !this.ctx) this.build(output.ctx, output.effects);
   }
 
   private noise(ctx: AudioContext): AudioBufferSourceNode {
@@ -67,13 +63,11 @@ export class FlightAudio {
     return src;
   }
 
-  private build(ctx: AudioContext): void {
+  private build(ctx: AudioContext, destination: AudioNode): void {
     this.ctx = ctx;
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : 0.5;
-    const limiter = ctx.createDynamicsCompressor();
-    master.connect(limiter);
-    limiter.connect(ctx.destination);
+    master.connect(destination);
     this.master = master;
 
     this.droneGain = ctx.createGain();
@@ -153,7 +147,7 @@ export class FlightAudio {
       }
     }
     this.sources = [];
-    void this.ctx?.close();
-    this.ctx = null;
+    this.master?.disconnect();
+    this.ctx = null; // the context belongs to the game's sound engine and stays open
   }
 }

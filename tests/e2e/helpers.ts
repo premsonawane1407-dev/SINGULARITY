@@ -14,9 +14,9 @@ export function collectErrors(page: Page): Collected {
   return collected;
 }
 
-/** Load the app (with the debug handle enabled) and wait until the first frame has been drawn. */
+/** Load the app straight into the observatory (debug handle enabled) and wait until the first frame has been drawn. */
 export async function openObservatory(page: Page, query = ''): Promise<void> {
-  await page.goto(`/?debug${query}`);
+  await page.goto(`/?zone=blackhole&debug${query}`);
   await expect(page.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 75_000 }); // the shader takes ≈ 18 s to compile on the test GPU, longer on a cold start
   await page.waitForFunction(() => window.__SINGULARITY__?.getStatus() === 'running');
 }

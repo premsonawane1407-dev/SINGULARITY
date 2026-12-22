@@ -50,9 +50,9 @@ export class ShipOverlay {
   private readonly cockpit: CockpitParts = createCockpit();
   private readonly shuttle: ShuttleParts = createShuttle();
   private readonly sun = new DirectionalLight(0xfff2e0, 2.4);
-  private readonly ambient = new AmbientLight(0x9fb4cc, 0.45);
-  private readonly hemi = new HemisphereLight(0x8aa0b8, 0x0a0a0c, 0.7);
-  private readonly fill = new DirectionalLight(0xbfd2ea, 0.55);
+  private readonly ambient = new AmbientLight(0xccbba6, 0.45);
+  private readonly hemi = new HemisphereLight(0xb89e86, 0x0c0a09, 0.7);
+  private readonly fill = new DirectionalLight(0xeadbc6, 0.55);
   private readonly glass: Mesh;
   private readonly glassTexture: CanvasTexture;
   private readonly reducedMotion: boolean;

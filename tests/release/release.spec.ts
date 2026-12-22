@@ -18,14 +18,45 @@ test.afterEach(async () => {
 /** The first frame has been drawn (a cold shader compile takes about half a minute on the test GPU). */
 const ready = (page: Page) => expect(page.locator('canvas.bh-canvas')).toHaveAttribute('data-ready', 'true', { timeout: 120_000 });
 
+/** From the title screen into every part that is loaded on demand: the codex, the Sol System and the Gravity Lab. */
+async function visitEveryPlace(page: Page): Promise<void> {
+  await page.keyboard.press('Enter');
+  await page.getByTestId('menu-codex').click();
+  await expect(page.getByTestId('codex-screen')).toBeVisible();
+  await page.keyboard.press('Escape');
+  for (const [node, zone] of [['sol', 'solar'], ['lab', 'gravity']] as const) {
+    await page.getByTestId('menu-chart').click();
+    await page.getByTestId(`node-${node}`).click();
+    await page.getByTestId('set-course').click();
+    await expect(page.getByTestId(`${zone}-zone`)).toBeVisible();
+    await expect(page.getByTestId('warp')).toHaveCount(0);
+    await page.keyboard.press('m');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('main-menu')).toBeVisible();
+  }
+}
+
+/** Both weights of the game's typeface came from the build. */
+const typefaceLoaded = (page: Page) =>
+  page.evaluate(async () => {
+    const faces = await Promise.all(['300', '500'].map((weight) => document.fonts.load(`${weight} 16px "Singularity Display"`)));
+    return faces.every((loaded) => loaded.length > 0 && loaded.every((face) => face.status === 'loaded'));
+  });
+
 test('the published build starts clean below a sub-path: no errors, nothing from elsewhere, no debug handle, no source maps', async ({ page }) => {
   const errors = collectErrors(page);
   const requests: string[] = [];
   page.context().on('request', (r) => requests.push(r.url()));
   await page.goto(site.url);
   await ready(page);
+  await expect(page.getByTestId('title-screen')).toContainText(version);
+  expect(await typefaceLoaded(page)).toBe(true);
 
-  expect(await page.evaluate(() => window.__SINGULARITY__ === undefined)).toBe(true);
+  expect(await page.evaluate(() => [window.__SINGULARITY__, window.__SINGULARITY_SOUND__, window.__SINGULARITY_GRAVITY__].every((handle) => handle === undefined))).toBe(true);
+  await visitEveryPlace(page);
+  await page.getByTestId('menu-chart').click();
+  await page.getByTestId('node-sgra').click();
+  await page.getByTestId('set-course').click();
   await page.getByTestId('settings').click();
   await expect(page.getByTestId('app-version')).toContainText(version);
 
@@ -62,6 +93,8 @@ test('after one visit it starts again with the server gone', async ({ page }) =>
   errors.errors.length = 0;
   await page.reload();
   await ready(page);
-  await expect(page.getByTestId('settings')).toBeVisible();
+  await expect(page.getByTestId('title-screen')).toBeVisible();
+  expect(await typefaceLoaded(page)).toBe(true);
+  await visitEveryPlace(page); // never opened while the server was up
   expect(errors.errors).toEqual([]);
 });

@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const BUDGET = {
-  totalJsGzipKB: 310, // all JavaScript together, gzip (1.0.0: 281)
+  totalJsGzipKB: 350, // all JavaScript together, gzip (1.0.0: 281; with the game and its new places: 327, of which 26 load on visiting)
   largestJsRawKB: 640, // three.js is the largest single file (1.0.0: 568)
-  cssGzipKB: 12, // (1.0.0: 5.8)
+  cssGzipKB: 12, // (1.0.0: 5.8; with the game: 11.4)
 };
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));

@@ -1,3 +1,4 @@
+import { shellStore } from '../../shell/shellStore';
 import { useUiStore, type AppMode } from '../../stores/uiStore';
 import { IconButton, Segmented } from '../controls/Controls';
 import { EyeOffIcon, LogoMark, PanelLeftIcon, PanelRightIcon, SettingsIcon } from '../controls/Icons';
@@ -16,10 +17,12 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <LogoMark />
+        <button type="button" className="brand-menu" aria-label="Menu (Esc)" title="Menu (Esc)" data-testid="open-menu" onClick={() => shellStore.getState().open('pause')}>
+          <LogoMark />
+        </button>
         <div className="brand-text">
           <h1>THE SINGULARITY</h1>
-          <p>Interactive Black Hole Observatory</p>
+          <p>Sagittarius A* · Observatory</p>
         </div>
       </div>
 

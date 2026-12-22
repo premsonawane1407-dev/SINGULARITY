@@ -1,6 +1,6 @@
 import { CameraController } from '../camera/CameraController';
 import { getPreset, type CameraPresetId } from '../camera/CameraPresets';
-import type { OrbitState } from '../camera/orbitMath';
+import { degToRad, type OrbitState } from '../camera/orbitMath';
 import { KERR_RAY_SETTINGS } from '../physics/geodesics/kerrRay';
 import { DISK_PROFILE_PEAK } from '../physics/disk/thinDisk';
 import { HOT_SPOTS, HOT_SPOT_TEMPERATURE_BOOST } from '../physics/disk/hotSpots';
@@ -38,6 +38,17 @@ const TELEMETRY_INTERVAL_MS = 250;
  */
 const EXPERIMENT_TIME_PER_SIM_SECOND = DISK_VISUAL_SPIN;
 const MAX_FRAME_DT = 0.1;
+
+/** Where the camera rests while the black hole is the living backdrop of a menu screen. */
+export type BackdropView = 'title' | 'menu' | 'map';
+const BACKDROPS: Record<BackdropView, { distance: number; polarDeg: number; wide: [number, number]; tall: [number, number] }> = {
+  title: { distance: 34, polarDeg: 83, wide: [0.24, 0.1], tall: [0, 0.3] },
+  menu: { distance: 30, polarDeg: 82, wide: [0.36, 0.02], tall: [0, 0.46] },
+  map: { distance: 90, polarDeg: 68, wide: [0.62, 0.5], tall: [0.3, 0.7] },
+};
+const BACKDROP_DRIFT_RAD_PER_SECOND = 0.014;
+/** How the hole looks behind the menus, whatever the observatory is set to: warm, lit, with its light bent. */
+const BACKDROP_LOOK = { disk: true, lensing: true, starfield: true, colorScheme: 'blackbody', diskBrightness: 1, diskTemperature: 1, diskOuterRadius: 30, doppler: 0.3, imageOrder: 'all', rotationSpeed: 1, hotSpots: true, turbulence: 1, diskProfile: 'novikov-thorne', glow: 0.35, exposure: 1 } as const;
 
 /** Compile-time loop bound of the GLSL integrator; the quality presets stay below it. */
 const SHADER_MAX_STEPS = 512;
@@ -103,6 +114,12 @@ export class SimulationController {
   private busyMs = 0;
   private drewLastTick = false;
   private lastFrame: FrameInputs | null = null;
+  /** The menu composition on screen (null while the observatory is in use), and the view to give back afterwards. */
+  private backdrop: BackdropView | null = null;
+  private backdropTime = 0;
+  private savedView: OrbitState | null = null;
+  /** True while another place covers the observatory: nothing is simulated or drawn. */
+  private suspended = false;
   /** Lowers the pixel count when frames are slow and restores it when they are fast (see adaptiveResolution.ts). */
   private readonly adaptive = new AdaptiveResolution();
 
@@ -204,6 +221,35 @@ export class SimulationController {
     this.windowStart = this.lastNow;
     this.raf = requestAnimationFrame(this.frame);
     if (this.store.getState().status === 'initializing') this.store.getState().setStatus('running');
+  }
+
+  /** Show the black hole as a menu's backdrop (a slow drift, composed beside the text), or give the camera back. */
+  setBackdrop(view: BackdropView | null): void {
+    if (view === this.backdrop) return;
+    if (view && !this.backdrop) this.savedView = { ...this.camera.state };
+    this.backdrop = view;
+    this.camera.setInputEnabled(view === null);
+    this.canvas.tabIndex = view ? -1 : 0;
+    // nothing has been drawn yet: start composed rather than flying there
+    if (view) this.camera.flyPath([this.backdropOrbit(view)], [1.8], this.lastFrame === null);
+    else if (this.savedView) {
+      this.camera.flyPath([this.savedView], [1.5], this.lastFrame === null);
+      this.savedView = null;
+    }
+    this.dirty = true;
+  }
+
+  setSuspended(on: boolean): void {
+    if (on === this.suspended) return;
+    this.suspended = on;
+    this.drewLastTick = false;
+    this.dirty = true;
+  }
+
+  private backdropOrbit(view: BackdropView): OrbitState {
+    const spec = BACKDROPS[view];
+    const [shiftX, shiftY] = this.container.clientWidth >= this.container.clientHeight ? spec.wide : spec.tall;
+    return { distance: spec.distance, polar: degToRad(spec.polarDeg), azimuth: this.camera.state.azimuth, shiftX, shiftY };
   }
 
   flyToPreset(id: CameraPresetId): void {
@@ -427,9 +473,13 @@ export class SimulationController {
     const interval = Math.max(0, now - this.lastNow);
     const dt = Math.min(MAX_FRAME_DT, interval / 1000);
     this.lastNow = now;
+    if (this.suspended) return;
 
     const { params } = this.store.getState();
-    const simDt = params.paused ? 0 : dt * params.timeScale;
+    // Behind a menu the observatory's own clock stands still; the backdrop keeps its own.
+    const simDt = params.paused || this.backdrop ? 0 : dt * params.timeScale;
+    const drifting = this.backdrop !== null && !params.reducedMotion;
+    if (drifting) this.backdropTime += dt;
     // In a flight the ship owns the clock (its coordinate time, on the disk's scale) and the camera.
     const flying = this.flight.active;
     if (flying) {
@@ -439,7 +489,7 @@ export class SimulationController {
       this.simTime += simDt;
     }
 
-    const autoDelta = params.autoOrbit ? simDt * AUTO_ORBIT_RAD_PER_SIM_SECOND : 0;
+    const autoDelta = drifting ? dt * BACKDROP_DRIFT_RAD_PER_SECOND : params.autoOrbit ? simDt * AUTO_ORBIT_RAD_PER_SIM_SECOND : 0;
     if (!flying) this.camera.update(dt, autoDelta);
 
     // The test bodies advance with the same clock as the disk; a frame is only needed while one of them is still moving.
@@ -451,7 +501,7 @@ export class SimulationController {
 
     // Nothing moves on screen when the rotation is frozen, so no frame is needed (the GPU idles).
     const flightMoved = flying && this.flight.consumeChanged();
-    const animated = (params.disk && simDt > 0 && params.rotationSpeed > 0) || experimentMoving || flightMoved;
+    const animated = drifting || (params.disk && simDt > 0 && params.rotationSpeed > 0) || experimentMoving || flightMoved;
     let rendered = false;
     if (!this.contextLost && (this.dirty || (!flying && this.camera.moved) || animated)) {
       this.renderNow();
@@ -472,7 +522,8 @@ export class SimulationController {
   };
 
   private buildFrame(): FrameInputs {
-    const { params } = this.store.getState();
+    const settings = this.store.getState().params;
+    const params = this.backdrop ? { ...settings, ...BACKDROP_LOOK } : settings;
     const flight = this.flight.active ? this.flight.frame() : null;
     const cam = flight ? flight.camera : this.camera.state;
     const disk = this.kerr.diskFor(params.spin);
@@ -486,6 +537,7 @@ export class SimulationController {
       shadowTable: shadow.table,
       fluxTable: disk.fluxTable,
       starfield: params.starfield,
+      skyWarm: this.backdrop !== null,
       lensing: params.lensing,
       maxSteps: Math.min(SHADER_MAX_STEPS, QUALITY_BUDGETS[params.quality].maxSteps),
       disk: {
@@ -505,18 +557,18 @@ export class SimulationController {
         imageMode: IMAGE_ORDERS[params.imageOrder].mode,
         colorScheme: params.colorScheme,
       },
-      overlays: { rings: params.overlayRings, critical: params.overlayCritical },
-      time: this.simTime,
+      overlays: { rings: params.overlayRings && !this.backdrop, critical: params.overlayCritical && !this.backdrop },
+      time: this.backdrop ? this.simTime + this.backdropTime : this.simTime,
       glow: params.glow,
       debugFlatSky: this.debugFlatSky,
-      experiment: this.currentExperimentFrame(),
+      experiment: this.backdrop ? null : this.currentExperimentFrame(),
     };
   }
 
   private renderNow(): void {
     const { params } = this.store.getState();
     const frame = this.buildFrame();
-    this.renderer.render(frame, params.exposure, this.flight.active ? this.flight.overlayFrame() : null);
+    this.renderer.render(frame, this.backdrop ? BACKDROP_LOOK.exposure : params.exposure, this.flight.active ? this.flight.overlayFrame() : null);
     this.lastFrame = frame;
     this.dirty = false;
     if (this.canvas.dataset['ready'] !== 'true') this.canvas.dataset['ready'] = 'true';

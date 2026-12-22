@@ -4,6 +4,9 @@
 //
 // Requires: noise.glsl
 
+// 1 = the warm sky behind the game's menus; 0 = the observatory's own sky.
+uniform float uSkyWarm;
+
 // One layer of stars. The sky direction is scaled onto a 3-D lattice; each lattice cell may hold
 // one star at a jittered position which is projected back to the unit sphere. Stars are small
 // Gaussians whose width tracks the pixel angle so they stay ~1.5 px across at any resolution.
@@ -32,7 +35,7 @@ vec3 starLayer(vec3 dir, float scale, float density, float seed, float sigma, fl
         float brightness = 0.025 + gain * pow(kind, 6.0);
         // Colour temperature: orange ↔ white ↔ blue-white.
         float tint = hash13(id + seed * 5.3);
-        vec3 col = mix(vec3(1.0, 0.74, 0.55), vec3(0.64, 0.80, 1.0), tint);
+        vec3 col = mix(vec3(1.0, 0.74, 0.55), mix(vec3(0.64, 0.80, 1.0), vec3(1.0, 0.94, 0.86), uSkyWarm), tint);
         col = mix(col, vec3(1.0), 0.35);
         float core = exp(-0.5 * d2 / (sigma * sigma));
         // Only the brightest few stars get a soft halo.
@@ -54,13 +57,13 @@ vec3 galacticBand(vec3 dir) {
   float structure = fbm3(dir * 3.2 + 4.0);
   float lanes = smoothstep(0.35, 0.75, fbm3(dir * 9.0 + 11.0));
   float v = band * (0.25 + 0.75 * structure) * (1.0 - 0.55 * lanes);
-  return v * 0.042 * vec3(0.50, 0.84, 0.92);
+  return v * 0.042 * mix(vec3(0.50, 0.84, 0.92), vec3(0.96, 0.80, 0.62), uSkyWarm);
 }
 
 vec3 nebulae(vec3 dir) {
   float a = smoothstep(0.60, 0.88, fbm3(dir * 2.1 + 31.0));
   float b = smoothstep(0.62, 0.90, fbm3(dir * 2.6 + 77.0));
-  return a * 0.018 * vec3(0.10, 0.80, 0.55) + b * 0.012 * vec3(0.35, 0.30, 0.85);
+  return a * 0.018 * mix(vec3(0.10, 0.80, 0.55), vec3(0.90, 0.30, 0.18), uSkyWarm) + b * 0.012 * mix(vec3(0.35, 0.30, 0.85), vec3(0.75, 0.48, 0.24), uSkyWarm);
 }
 
 vec3 backgroundSky(vec3 dir, float pixelAngle) {

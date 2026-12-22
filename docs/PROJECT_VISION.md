@@ -1,6 +1,6 @@
 # Project Vision — review of the "COSMOS" proposal
 
-_Written 2026-12-20. Status: **proposal under review — nothing in the repository has been restructured because of it.**_
+_Written 2026-12-20. **Decided 2026-12-22 (D-22): build it, around the black hole.** Sections 1–5 are the review as it was written; §6 says what was built._
 
 ## 1. What was received
 
@@ -50,3 +50,18 @@ Which order do you want?
 - **C:** keep THE SINGULARITY as the product and add the extra labs later as "experiments" inside it.
 
 Until you choose, nothing outside the black-hole project is built, and the repository layout stays as it is.
+
+## 6. What was built (2026-12-22)
+
+| Proposal | Built | Not built |
+|---|---|---|
+| Observatory hub and Cosmic Map | Title screen, main menu, star chart with travel | A walkable or 3-D hub |
+| Six zones | **THE SINGULARITY** (the existing observatory), **Sol System** | Stellar Nursery, Galactic Frontiers, Cosmic Origin, Worlds Unknown (shown as unresolved signals) |
+| Labs | **Gravity Lab** (Newtonian N-body); the black-hole experiments and flight were already there | Orbital, stellar, galaxy and cosmology labs |
+| Missions, discovery, XP, achievements | 14 objectives, XP, ranks, 21 codex entries | Daily or story missions |
+| Encyclopedia with three explanation levels | Codex: Cadet, Navigator, Astrophysicist | External review of the text |
+| IndexedDB persistence | Versioned save, export, reset | Sync between devices (there is no server) |
+| React Three Fiber, Drei, Leva, Framer Motion | Not installed: not needed yet (P-32) | |
+| Green, cyan and blue accents | Refused by you (D-23): warm black, ivory, amber | |
+
+The interface colours and the name in §2 are settled by D-21 and D-23; the order question in §5 by D-22.

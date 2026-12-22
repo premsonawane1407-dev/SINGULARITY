@@ -73,6 +73,8 @@ export interface FrameInputs {
   /** ln q table of the disk flux for the current spin (physics/disk/kerrDisk.ts). */
   fluxTable: ArrayLike<number>;
   starfield: boolean;
+  /** Warm sky tints (menu backdrop only). */
+  skyWarm?: boolean;
   /** true = integrate Kerr geodesics (Schwarzschild at spin 0); false = straight rays through flat space. */
   lensing: boolean;
   /** Integration step budget per ray. */
@@ -143,6 +145,7 @@ export class BlackHoleScene {
     pack(u.uShadowTab.value, frame.shadowTable);
     pack(u.uFluxTab.value, frame.fluxTable);
     u.uStarfield.value = frame.starfield ? 1 : 0;
+    u.uSkyWarm.value = frame.skyWarm ? 1 : 0;
     u.uDebugMode.value = frame.debugMode ?? (frame.debugFlatSky ? 1 : 0);
     u.uLensing.value = frame.lensing ? 1 : 0;
     u.uMaxSteps.value = frame.maxSteps;

@@ -43,6 +43,23 @@ Orbit about the black hole (spin axis +Y, polar angle from +Y). Right-handed bas
 ### 2.3 Render-resolution policy
 Quality presets only change the render resolution scale and DPR cap in Milestone 01 (P-08); later they also set the integration step cap and the number of higher-order images.
 
+### 2.4 The game around the simulation (D-22, P-32)
+
+```
+App → SimulationProvider → Shell
+  Shell: screen (title · menu · map · blackhole · solar · gravity) + overlay (pause · codex · missions · settings · credits) + journey (warp)
+    ├─ ObservatoryCanvas   the black hole: created once, kept alive; a backdrop behind menus, suspended in other places
+    ├─ ObservatoryLayout   the interface of Milestones 01–09, shown only in that place
+    ├─ SolarZone (lazy)    SolarScene (Three.js) + ephemeris + its own store
+    ├─ GravityZone (lazy)  GravityScene (2-D canvas) + nbody + watch (objective rules)
+    └─ overlays, toasts, warp
+  progress/  catalogue + progressStore (zustand) + save (IndexedDB, versioned, validated) + triggers (observes the simulation stores)
+  audio/     engine (mixer) + kit + cues + scenes + director (observes clicks and stores; no component plays sounds for plain UI)
+```
+
+The simulation knows nothing about the game: progress and sound only *observe* its stores, so the observatory behaves the
+same with or without them. Screens are not URLs; only the first one is read from the address (`?zone=`, share links).
+
 ## 3. Module map (as built)
 
 ```
@@ -76,13 +93,21 @@ src/
                             one interface, trails, the Experiment manager with disruption into fragments) (+ tests)
   physics/flight/           observer (aberration, Doppler, velocity addition), ship (Kerr geodesic with burns, fuel, clocks, tide), attitude (look / roll / projection), start (mission start state) (+ tests)
   game/                     missions (five missions and their rules), landmarks (ergosphere, ISCO, photon region, horizon; the tour) (+ tests)
-  audio/                    flightAudio (procedural Web Audio: drone, wind, engine)
+  audio/                    engine (one context, mixer, ducking, muffling; silent under automation but records what was asked), kit (tones, noise, bells, hall reverb),
+                            cues (every one-shot sound), scenes (the score and room tone of each place), director (listens to the interface and the stores),
+                            flightAudio (the ship's drone, wind and engine)
+  shell/                    Shell, shellStore, TitleScreen, MainMenu, StarChart, Overlays (pause, missions, settings, credits), CodexScreen,
+                            Hud (zone header and buttons), Toasts, Warp, Logo, menuNav (arrows / WASD / gamepad)
+  zones/solar/              ephemeris (JPL approximate elements; + tests), bodies, shaders, SolarScene, SolarZone, solarStore
+  zones/gravity/            nbody (velocity Verlet, merging, prediction; + tests), presets, watch (objective rules), GravityScene, GravityZone
+  progress/                 catalogue (places, objectives, codex entries, ranks), codexText, save (IndexedDB), progressStore, triggers (+ tests)
+  app/game.css, assets/     the game's styles; the Singularity Display typeface (built by scripts/make-font.mjs)
   utils/                    format.ts (+ tests), debug.ts (window.__SINGULARITY__ in DEV or ?debug),
                             shareState.ts (share-link encode / validated decode; + tests), clipboard.ts, download.ts
 tests/e2e/                  Playwright (installed Edge): foundation, blackhole, kerr, experiments, flight, rotation, advanced, observatory, colour, interface, robustness, capture (opt-in)
 tests/release/            tests of the production build, served by a small static server below a sub-path
 public/                   sw.js (offline cache; the build fills in the file list), manifest.webmanifest, icon.svg
-scripts/                  check-bundle.mjs (size budget)
+scripts/                  check-bundle.mjs (size budget), make-font.mjs (draws the typeface and writes the two TTF files)
 .github/workflows/        pages.yml (check, build, publish to GitHub Pages, release zip on tags)
 docs/                       this folder
 ref/                        user's reference images (never bundled)
@@ -104,7 +129,7 @@ The cinematic mode of Milestone 08 lives in `physics/flight/`, `game/`, `audio/`
 | `leva` | **no** | The real panels are required anyway (C-03). |
 | `framer-motion`, `lucide-react`, UI kits | **no** | Small inline SVG icons and CSS transitions suffice; fewer bytes, no licence review. |
 | `three-stdlib`, `gl-matrix`, `mathjs` | **no** | No need yet; physics is hand-written and tested. |
-| Fonts | system stack | No downloaded fonts (offline). |
+| Fonts | own typeface + system stack | Singularity Display is drawn and built in this repository (P-33); body text uses the system font. Nothing is downloaded. |
 
 Licences (read from the `license` field of `package-lock.json`, 105 packages, 2026-12-20): runtime packages shipped to users — `three`, `react`, `react-dom`, `zustand` — are all **MIT**. Dev-only tooling is MIT, Apache-2.0 (TypeScript, Playwright), ISC, BSD-3-Clause, and **MPL-2.0** for `lightningcss` (a Vite build dependency; MPL-2.0 is file-level copyleft and applies only if its own files are modified or redistributed — it is not bundled into the app). No package has a missing licence. Re-scan in Milestone 09. Bundle at the first Milestone 01 build: 805 kB JS (218 kB gzip), dominated by three.js; tree-shaking and code-splitting are Milestone 09 work.
 
@@ -117,10 +142,11 @@ Licences (read from the `license` field of `package-lock.json`, 105 packages, 20
 
 Camera state is *not* in the store (it changes every frame); the controller owns it and publishes a sampled copy in telemetry.
 
-## 6. Interface design rules (decisions D-13, D-19, D-20)
+## 6. Interface design rules (decisions D-13, D-19, D-20, D-22, D-23)
 
-- **Neutral liquid glass:** translucent white-tinted fill, backdrop blur + saturation, bevelled highlight edges (inset shadows, so they do not scroll), soft drop shadow. No coloured accent. The black hole keeps its own palette (D-10). Amber is used only for warnings ("not validated", software rendering).
-- **No scroll bars anywhere** (D-20): global `scrollbar-width: none` and `::-webkit-scrollbar { display: none }`. Content is sized to fit: unavailable controls collapse to one line each, the Physics panel is tabbed, explanatory notes are hidden on short screens (`max-height: 800px`). A browser test measures scroll-bar gutters and clipped content at 1440×900 and 1280×720 across all panels. On very small screens a panel may still scroll by wheel/touch, but never draws a bar.
+- **Liquid glass, warm:** translucent fill, backdrop blur + saturation, bevelled highlight edges (inset shadows, so they do not scroll), soft drop shadow, on warm black with ivory text. Accents are amber and ember; **no green, cyan or blue** anywhere in the interface (D-23; a browser test measures it on every screen). The black hole and the planets keep their own colours.
+- **Game conventions:** one highlighted item per menu with a line saying what it does, the keys shown on screen, Esc always steps back one level, every menu usable by keyboard and gamepad; a place's screen shows where you are and what there is to do.
+- **No scroll bars anywhere** (D-20): global `scrollbar-width: none` and `::-webkit-scrollbar { display: none }`. Content is sized to fit: unavailable controls collapse to one line each, the Physics panel is tabbed, explanatory notes are hidden on short screens (`max-height: 800px`). A browser test measures scroll-bar gutters and clipped content at 1440×900 and 1280×720 across all panels, and another measures every screen of the game at 1280×720, 390×844 and 844×390. On very small screens a panel may still scroll by wheel/touch, but never draws a bar.
 - **Accessibility:** real buttons/radios/switches/tabs with names, visible focus ring, `prefers-reduced-motion` honoured, forced-colours fallback to opaque surfaces, `aria-live`-friendly status messages, keyboard shortcuts documented in Settings.
 - **The 3-D view is never blocked:** the layer ignores pointer events except on panels; H hides everything.
 

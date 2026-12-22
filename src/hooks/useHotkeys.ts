@@ -4,6 +4,7 @@ import { useSimulationController } from '../app/providers/SimulationProvider';
 import { simulationStore } from '../stores/simulationStore';
 import { flightStore } from '../stores/flightStore';
 import { uiStore } from '../stores/uiStore';
+import { shellStore } from '../shell/shellStore';
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -16,7 +17,10 @@ export function useHotkeys(): void {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return;
+      // (a key something else has used — closing a menu, say — is not used twice)
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTypingTarget(e.target)) return;
+      // a menu or a journey is on top: its keys are not the observatory's
+      if (shellStore.getState().overlay || shellStore.getState().journey) return;
       const onButton = e.target instanceof HTMLElement && e.target.tagName === 'BUTTON';
       const sim = simulationStore.getState();
       const ui = uiStore.getState();
@@ -24,6 +28,7 @@ export function useHotkeys(): void {
       // Fly mode: the pilot's own keys are handled by the flight controller; only these belong to the page.
       if (ui.mode === 'flight') {
         if (e.key === 'Escape') {
+          e.preventDefault();
           if (ui.settingsOpen) ui.setSettingsOpen(false);
           else if (flightStore.getState().phase === 'menu') ui.setMode('observatory');
           else controller?.flight.end();
@@ -74,8 +79,11 @@ export function useHotkeys(): void {
           ui.setMode('flight');
           return;
         case 'Escape':
+          // one step back: the popover, then the mode, then the game's pause menu
+          e.preventDefault();
           if (ui.settingsOpen) ui.setSettingsOpen(false);
           else if (ui.mode !== 'observatory') ui.setMode('observatory');
+          else shellStore.getState().open('pause');
           return;
         default: {
           const preset = CAMERA_PRESETS.find((p) => p.hotkey === e.key);

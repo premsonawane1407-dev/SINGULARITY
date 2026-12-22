@@ -1,6 +1,6 @@
 # Testing
 
-_Last full run: 2026-12-22, end of Milestone 09. Everything below was executed; nothing is claimed that was not run._
+_Last run: 2026-12-22, end of Milestone 10. Everything below was executed; nothing is claimed that was not run._
 
 ## 1. How to run
 
@@ -18,7 +18,21 @@ $env:CAPTURE = '1'; npx playwright test capture
 ```
 Use Chrome instead of Edge: `$env:PW_CHANNEL = 'chrome'`. No browser is downloaded (decision P-04).
 
-## 2. Results at the end of Milestone 09 (2026-12-22)
+## 2. Results at the end of Milestone 10 (2026-12-22)
+
+| Suite | Result |
+|---|---|
+| `tsc --noEmit` | clean |
+| Vitest | **367 / 367 passed (31 files)** |
+| `npm run check:bundle` | within budget: JavaScript 326.5 kB gzip (350, raised from 310), largest file 582.0 kB (640), CSS 11.4 kB gzip (12), no source maps |
+| Playwright, Edge: every spec from before Milestone 10 | **111 passed, 1 skipped (the opt-in capture spec)** in 21.6 min, run before the last fixes below |
+| Playwright, Edge: `hub.spec.ts` (new) | **13 / 13**. Its first run failed 5: the Sol System’s 9-second compile, two phone cards too tall, one test pressing Escape faster than a person can |
+| Playwright, Edge: `flight`, `interface`, `robustness` after the last layout change | **18 / 18** (these are the older specs that use phone sizes; the other older specs were not repeated) |
+| Release tests, Edge and Chrome | **2 / 2** in each, now including the typeface, every place, and opening places offline that were never opened online |
+
+Start of the Sol System on a cold profile, same machine: 10.6 s with an 8.7 s freeze before, 2.0 s without it after.
+
+### Results at the end of Milestone 09 (kept for history)
 
 | Suite | Result |
 |---|---|
@@ -206,6 +220,9 @@ Machine: Windows 11, AMD Radeon integrated GPU through ANGLE/Direct3D 11 (the Pl
 | `physics/flight/start.test.ts` | 3 | Mission start state: radius, speed, heading (no plunge) |
 | `game/missions.test.ts` | 6 | Objectives and scores for free flight, dive, ISCO, time debt and edge; failure at the horizon or when lost; the tide ends only the missions that care |
 | `game/landmarks.test.ts` | 5 | Landmarks announced once as they are crossed; the tour's start gives a periapsis of 2.0–2.32 M and never plunges |
+| `progress/progress.test.ts` | 6 | Every codex entry has three levels and nothing extra; ids unique; the top rank is reachable; a saved game is read field by field (broken values dropped); discoveries and objectives pay once; the eighth planet completes the tour |
+| `zones/solar/ephemeris.test.ts` | 10 | Julian dates; Kepler’s equation; Earth between perihelion and aphelion; every planet within its distances; Mars 2003; published opposition dates of Mars, Jupiter and Saturn |
+| `zones/gravity/nbody.test.ts` | 13 | One Kepler period returns a planet to its start; the figure eight closes; merging keeps mass and momentum; presets balanced; the predicted path is the one taken; each objective’s rule, including that the slingshot can be won |
 
 ## 4. Browser tests (Playwright, `tests/e2e`)
 
@@ -358,7 +375,24 @@ S1 sign of frame dragging in the observer map (`blackhole.spec`, close cameras) 
 | the descent | the tour opens in the chase view, shows its captions, falls, and hands over the controls on request |
 | layout | menu, cockpit HUD, chase HUD and result card at 1440×900, 1280×720 and 390×844: no scroll bars, no overflowing panel (the visually hidden instrument cluster is skipped), nothing off screen, no green |
 
+**`hub.spec.ts` — the game (Milestone 10)**
+
+| Test | Asserts |
+|---|---|
+| screens (×3 sizes) | title, menu, chart, missions, codex, settings, credits, Sol (with a planet card), Gravity Lab, pause and observatory at 1280×720, 390×844 and 844×390: nothing scrolls or is cut off, every control on screen and nothing lying over it, main blocks do not overlap, **no green, cyan or blue** in any computed colour; screenshots in `test-results/hub/` |
+| keyboard | title menu → chart → Gravity Lab → pause, codex, chart, menu by keys only; the menu remembers the place |
+| uncharted | an unbuilt destination says so and offers no course |
+| Escape | closes the settings popover without also opening the pause menu; then opens and closes it |
+| progress | a signal to Mars completes an objective and two codex entries, survives a reload, exports as JSON, and is erased by reset |
+| lasting orbit | a launched world completes the first Gravity Lab objective |
+| sound asked for | the director asks for the right cue and score at each step (audio itself is off under automation) |
+| **sound rendered** | every cue and every place’s score rendered offline: audible (peak > 0.015, scores rms > 0.004) and below clipping (peak < 0.98) |
+
 ## 5. What is **not** tested (be aware)
+
+- **Sound by ear:** levels, balance and taste of the effects and scores have not been judged by anyone; the tests only measure that they play and do not clip.
+- **Gamepad:** menu navigation by gamepad is implemented but has not been tried with a device or a test.
+- **Codex text** has not been reviewed by anyone else.
 
 - **Experiments:** the look of the markers (size, colour, brightness against the disk) is judged by eye from screenshots; torn stars are checked for their stretch (> 3 R★), not against a hydrodynamic simulation; no test of the Bodies list beyond its content; performance with twelve bodies and 48 fragments each is not measured.
 - **Visual appearance** is reviewed by eye from the captured screenshots; there is no pixel-diff baseline.

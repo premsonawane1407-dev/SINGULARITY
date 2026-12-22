@@ -223,7 +223,7 @@ test.describe('Milestone 01 — foundation', () => {
         return (original as (...a: unknown[]) => unknown).call(this, type, ...rest) as RenderingContext | null;
       } as typeof original;
     });
-    await page.goto('/');
+    await page.goto('/?zone=blackhole');
     await expect(page.getByTestId('status-unsupported')).toBeVisible();
     await expect(page.getByTestId('status-unsupported')).toContainText('WebGL 2');
   });

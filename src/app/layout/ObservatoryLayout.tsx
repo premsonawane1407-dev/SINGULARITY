@@ -1,4 +1,3 @@
-import { ObservatoryCanvas } from '../../components/ObservatoryCanvas';
 import { PhysicsBadge } from '../../components/interface/PhysicsBadge';
 import { TopBar } from '../../components/interface/TopBar';
 import { PhysicsPanel } from '../../components/overlays/PhysicsPanel';
@@ -9,12 +8,13 @@ import { ControlsPanel } from '../../components/panels/ControlsPanel';
 import { ExperimentsPanel } from '../../components/panels/ExperimentsPanel';
 import { InfoPanel } from '../../components/panels/InfoPanel';
 import { FlightLayer } from '../../components/flight/FlightLayer';
+import { ObjectiveLine } from '../../components/interface/ObjectiveLine';
 import { useHotkeys } from '../../hooks/useHotkeys';
 import { useFlightStore } from '../../stores/flightStore';
 import { useUiStore } from '../../stores/uiStore';
 
 /**
- * Full-bleed canvas with a floating interface layer on top. The layer ignores pointer events
+ * The observatory's floating interface over the full-bleed canvas (which the shell owns). The layer ignores pointer events
  * except on the panels themselves, so every empty pixel still orbits the camera.
  */
 export function ObservatoryLayout() {
@@ -28,8 +28,7 @@ export function ObservatoryLayout() {
   const flying = mode === 'flight' && flightPhase !== 'menu';
 
   return (
-    <div className="app" data-mode={mode}>
-      <ObservatoryCanvas />
+    <>
       <div className={`ui-layer${hidden ? ' is-hidden' : ''}`} aria-hidden={hidden}>
         {flying ? null : <TopBar />}
         {mode === 'flight' ? (
@@ -37,6 +36,7 @@ export function ObservatoryLayout() {
         ) : (
           <>
             <PhysicsBadge />
+            {mode === 'observatory' ? <ObjectiveLine /> : null}
             {leftOpen ? <InfoPanel /> : null}
             {mode === 'physics' ? <PhysicsPanel /> : mode === 'experiments' ? <ExperimentsPanel /> : rightOpen ? <ControlsPanel /> : null}
             <BottomBar />
@@ -50,6 +50,6 @@ export function ObservatoryLayout() {
         </button>
       ) : null}
       <StatusOverlay />
-    </div>
+    </>
   );
 }

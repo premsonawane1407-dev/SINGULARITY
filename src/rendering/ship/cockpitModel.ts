@@ -50,11 +50,11 @@ export interface CockpitParts {
 
 const SCREEN_W = 320;
 const SCREEN_H = 200;
-const INK = '#e4edf5';
-const DIM = '#7d8b99';
-const BG = '#05080b';
-const AMBER = '#e6a63a';
-const LINE = 'rgba(220,235,250,0.18)';
+const INK = '#f4ede3';
+const DIM = '#9a8b7a';
+const BG = '#0b0806';
+const AMBER = '#f5b455';
+const LINE = 'rgba(250,232,210,0.18)';
 
 function beam(a: Vector3, b: Vector3, thick: number, material: Material): Mesh {
   const length = a.distanceTo(b);
@@ -82,7 +82,7 @@ function frame(ctx: CanvasRenderingContext2D, title: string) {
   ctx.lineWidth = 2;
   ctx.strokeRect(6, 6, SCREEN_W - 12, SCREEN_H - 12);
   ctx.fillStyle = DIM;
-  ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '500 15px "Singularity Display", "Segoe UI", sans-serif';
   ctx.textBaseline = 'top';
   ctx.fillText(title, 20, 16);
 }
@@ -115,11 +115,11 @@ export function createCockpit(): CockpitParts {
     solids.push(o);
     return o;
   };
-  const dark = track(new MeshStandardMaterial({ color: 0x15181d, metalness: 0.55, roughness: 0.55 }));
-  const darker = track(new MeshStandardMaterial({ color: 0x0b0d10, metalness: 0.5, roughness: 0.62 }));
-  const panel = track(new MeshStandardMaterial({ color: 0x2a3038, metalness: 0.4, roughness: 0.55 }));
+  const dark = track(new MeshStandardMaterial({ color: 0x1b1816, metalness: 0.55, roughness: 0.55 }));
+  const darker = track(new MeshStandardMaterial({ color: 0x0f0d0c, metalness: 0.5, roughness: 0.62 }));
+  const panel = track(new MeshStandardMaterial({ color: 0x302a26, metalness: 0.4, roughness: 0.55 }));
   const seatMat = track(new MeshStandardMaterial({ color: 0x4a2c1c, metalness: 0.05, roughness: 0.78 }));
-  const strip = track(new MeshBasicMaterial({ color: 0xaab4bf }));
+  const strip = track(new MeshBasicMaterial({ color: 0xbfb4a6 }));
   const amberStrip = track(new MeshBasicMaterial({ color: 0xff9a2e }));
   const redStrip = track(new MeshBasicMaterial({ color: 0xff3b2a }));
 
@@ -207,7 +207,7 @@ export function createCockpit(): CockpitParts {
   }
 
   // glow from the screens onto the dashboard and the roof
-  const screenLight = new PointLight(0xc6dcff, 3.2, 5, 1.4);
+  const screenLight = new PointLight(0xffd9ae, 3.2, 5, 1.4);
   screenLight.position.set(0, -0.1, -0.9);
   group.add(screenLight);
 

@@ -15,6 +15,7 @@
 | 07 | Experiments (test particles, tidal forces, orbits) | **Completed — awaiting your review** | Light, probes and stars launched next to the hole on two labelled physics models, drawn *through* the ray tracer so they are lensed like everything else; tidal forces and star disruption. Items in §2g; what was *not* done is listed there. Adds an emission volume to the shader (P-25) |
 | 08 | Cinematic mode (first-person, gamified) | **Completed — awaiting your review** | Fly mode: a pilot moving at relativistic speed inside the Kerr ray tracer (aberration, Doppler, the ship as a geodesic with burns), five missions, a scripted descent, a cockpit with HUD and procedural sound. Items in §2h; what was *not* done is listed there. Adds a moving-observer path to the shader (P-27) |
 | 09 | Optimisation and release | **Completed — awaiting your review** | Version 1.0.0: adaptive resolution, phone controls, offline start, code split, no source map, publish workflow (GitHub Pages + release zip). Items in §2i; what was *not* done is listed there. P-31 |
+| 10 | The game around the observatory (first COSMOS release) | **Completed — awaiting your review** | Title, menus, star chart, Sol System, Gravity Lab, objectives, codex, saved progress, sound, warm interface and own typeface. Items in §2j; what was *not* done is listed there. D-22, D-23, P-32 – P-37 |
 
 ## 2. Milestone 01 — items
 
@@ -188,6 +189,25 @@ Scope note (P-31): "Desktop optimization, mobile fallback, browser testing, perf
 
 **Not done (stated honestly):** the shader still takes long to compile; Firefox and Safari were not tried; no real phone, one Windows machine and one GPU; no screen-reader pass; no licence chosen; GitHub Pages must be switched on by the owner; the sound has still not been heard by anyone.
 
+## 2j. Milestone 10 — items
+
+Scope (D-22, D-23, P-32 – P-37): "do COSMOS without green, cyan, blue accents … videogame style interface … AAA … work on sounds at every aspect".
+
+| ID | Item | Status | Evidence |
+|---|---|---|---|
+| 10.01 | **Title screen, main menu, star chart, warp** between places; mouse and keyboard | **Verified** | `hub.spec.ts` (keyboard play-through, uncharted places). A gamepad is supported but no test or person has used one |
+| 10.02 | **Warm interface and own typeface**; no green, cyan or blue | **Verified** | `hub.spec.ts` (colour audit on every screen), `interface.spec.ts` |
+| 10.03 | **Every screen fits** 1280×720, 390×844 and 844×390: nothing to scroll, no control covered or off screen | **Verified in emulation** | `hub.spec.ts`; no real phone |
+| 10.04 | **Sol System**: planets on any date 1800–2050, fly to them, light-time signals, Mars opposition | **Verified** (positions, objectives), **Completed** (look) | `ephemeris.test.ts`, `hub.spec.ts` |
+| 10.05 | **Gravity Lab**: drag to launch, five arrangements, five objectives | **Verified** | `nbody.test.ts`, `hub.spec.ts` |
+| 10.06 | **Objectives, codex, XP and ranks, save / export / reset** | **Verified** | `progress.test.ts`, `hub.spec.ts` |
+| 10.07 | **Sound**: a cue for every control and event, a score for every place, mixer | **Verified** as audible, not clipping and asked for at each moment; **not heard by anyone** | `hub.spec.ts` |
+| 10.08 | **Published build** includes the new places and starts offline with them | **Verified** | `release.spec.ts`, `check-bundle.mjs` |
+| 10.09 | **No freeze on a first visit to the Sol System** (planet noise from a texture, shaders compiled in the background) | **Verified** by timing on this machine | `TESTING.md` §2; no test asserts the time |
+| 10.10 | Docs: D-22, D-23, P-32 – P-37, architecture, credits, README, testing, log | **Completed** | this commit |
+
+**Not done (stated honestly):** Stellar Nursery, Galactic Frontiers, Cosmic Origin and Worlds Unknown (shown as unresolved signals); a walkable hub; story missions; review of the codex text by anyone else; real phones, a real gamepad, Firefox and Safari; and **the sound has not been heard by anyone**.
+
 ## 3. Open items and risks that are **not** tasks yet (need your input)
 
 | Ref | Item |
@@ -200,7 +220,7 @@ Scope note (P-31): "Desktop optimization, mobile fallback, browser testing, perf
 | P-05 | **Done at your request (2026-12-20):** git repository created and pushed to your GitHub repository (`main`). See P-17 for what is and is not published |
 | Review gate | Approach C is now **in use**; please confirm it (`RENDERING_RESEARCH.md` §3.4) |
 | C-08 | Doppler default: 30 % (artistic, current) or 100 % (physical)? |
-| Scope | COSMOS umbrella: which order (A / B / C in `PROJECT_VISION.md` §5)? UI colours for an umbrella (D-19 vs "green, cyan and blue")? |
+| Q-08 | The observatory still opens in the **Emerald** disk colours while the menus are warm. Make warm (blackbody) the observatory default too? |
 
 ## 4. Known limitations (honest list)
 
@@ -215,6 +235,7 @@ Scope note (P-31): "Desktop optimization, mobile fallback, browser testing, perf
 7. Tested on desktop Edge and Chrome on Windows, one GPU. Firefox and Safari have not been tried; phones only in emulation.
 8. **Save image** exports the drawing buffer as it is on screen (its size follows the quality preset and the window); there is no higher-resolution or transparent-background export yet. Share links carry the camera, the visual settings and the spin (`sp`) — not time or pause.
 9. The overlays are drawn only in the disk plane and at the critical curve; there are no labels or measurements yet (annotations are Milestone 08).
+15. **The game layer (Milestone 10):** the Sol System draws worlds large and distances compressed by default (a switch shows true distances; surfaces are illustrations); the planet positions are approximate elements, good from 1800 to 2050; the Gravity Lab is Newtonian and two-dimensional with arbitrary units; progress lives only in this browser; see §2j "Not done".
 14. **Fly mode (Milestone 08):** see §2h "Not done": nothing is drawn from inside the horizon, the sky's beaming is approximate, the missions are not exhaustively play-tested, touch flying is checked only in emulation, and the sound has not been heard.
 13. **Experiments (Milestone 07):** see §2g "Not done". The markers are a snapshot, drawn at least one voxel of the 96³ volume wide, and nothing beyond 80 M is drawn; the simplified model is an approximation by design.
 12. **Start-up time:** on the test GPU (AMD integrated, ANGLE/D3D11) the first visit takes ≈ 27 s before the picture appears, later visits ≈ 14 s (measured with a 1440×900 window in Edge); other GPUs were not measured. The loading message counts the seconds. Measured in Milestone 09: replacing the sky by a constant gives ≈ 13 s, replacing the disk shading ≈ 12 s, while a shorter step loop, fewer call sites in the sky noise, tighter loop bounds and disabling optimisation changed nothing useful. The cost is in the size of the shader itself; reducing it means a simpler picture or a two-stage start (a plain shader first, the full one swapped in), neither of which was done.

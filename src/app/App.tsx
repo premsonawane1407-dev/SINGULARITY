@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
+import { Shell } from '../shell/Shell';
 import { ErrorBoundary } from './ErrorBoundary';
-import { ObservatoryLayout } from './layout/ObservatoryLayout';
 import { SimulationProvider } from './providers/SimulationProvider';
 
 export function App() {
@@ -8,7 +8,7 @@ export function App() {
     <StrictMode>
       <ErrorBoundary>
         <SimulationProvider>
-          <ObservatoryLayout />
+          <Shell />
         </SimulationProvider>
       </ErrorBoundary>
     </StrictMode>

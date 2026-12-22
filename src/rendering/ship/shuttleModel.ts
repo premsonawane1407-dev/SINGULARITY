@@ -107,12 +107,12 @@ export function createShuttle(): ShuttleParts {
     disposables.push(o);
     return o;
   };
-  const hullMat = track(new MeshStandardMaterial({ color: 0x363c45, metalness: 0.5, roughness: 0.5 }));
-  const darkMat = track(new MeshStandardMaterial({ color: 0x1c2026, metalness: 0.5, roughness: 0.6 }));
-  const glassMat = track(new MeshStandardMaterial({ color: 0x04070b, emissive: 0x0b1118, metalness: 0.9, roughness: 0.07 }));
+  const hullMat = track(new MeshStandardMaterial({ color: 0x443d37, metalness: 0.5, roughness: 0.5 }));
+  const darkMat = track(new MeshStandardMaterial({ color: 0x231f1c, metalness: 0.5, roughness: 0.6 }));
+  const glassMat = track(new MeshStandardMaterial({ color: 0x0b0806, emissive: 0x171009, metalness: 0.9, roughness: 0.07 }));
   const stripMat = track(new MeshBasicMaterial({ color: 0xf4f7fa }));
   const navRed = track(new MeshBasicMaterial({ color: 0xff2a22 }));
-  const navWhite = track(new MeshBasicMaterial({ color: 0xdfe9ff }));
+  const navWhite = track(new MeshBasicMaterial({ color: 0xfff0dc }));
   const nozzleMat = track(new MeshBasicMaterial({ color: 0xff4a26 }));
   const plumeMat = track(new MeshBasicMaterial({ color: 0xff7a3c, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
   const plumeCoreMat = track(new MeshBasicMaterial({ color: 0xffe2c2, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));

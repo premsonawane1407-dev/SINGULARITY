@@ -1,11 +1,11 @@
 {
-  "name": "THE SINGULARITY — Interactive Black Hole Observatory",
+  "name": "THE SINGULARITY — Interactive Space Observatory",
   "short_name": "THE SINGULARITY",
-  "description": "A real-time, ray-traced black hole observatory that runs entirely in your browser.",
+  "description": "A space observatory game: a ray-traced black hole, the Sol System and a gravity lab, all in your browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#010306",
-  "theme_color": "#010306",
+  "background_color": "#0b0908",
+  "theme_color": "#0b0908",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

@@ -3,8 +3,9 @@ import { openObservatory } from './helpers';
 
 /**
  * Interface requirements from the project owner:
- *  - a transparent, neutral "liquid glass" look — the interface itself is never green;
+ *  - a transparent "liquid glass" look — the interface itself has no green, cyan or blue;
  *  - no scroll bars of any kind.
+ * The menus, star chart and other places have the same rules applied to them in hub.spec.ts.
  */
 
 const VIEWPORTS = [
@@ -157,7 +158,7 @@ test.describe('Interface — neutral liquid glass, no scroll bars', () => {
     expect(result.gutter).toBe(0); // even a forced overflow:scroll box draws no scroll bar
   });
 
-  test('interface colours are neutral — no green anywhere in the UI layer', async ({ page }) => {
+  test('interface colours are warm or neutral — no green, cyan or blue anywhere in the UI layer', async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[0]!);
     await openObservatory(page);
     await fillExperiments(page); // the Experiments panel and its coloured markers' legend dots
@@ -185,7 +186,7 @@ test.describe('Interface — neutral liquid glass, no scroll bars', () => {
           if (max === 0 || d / max < 0.25) continue; // grey / white / black
           const hue =
             60 * (max === c.r ? ((c.g - c.b) / d + 6) % 6 : max === c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4);
-          if (hue >= 75 && hue <= 210) bad.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className || ''} ${p}=${cs.getPropertyValue(p)} (hue ${hue.toFixed(0)}°)`);
+          if (hue >= 75 && hue <= 270) bad.push(`${el.tagName.toLowerCase()}.${(el as HTMLElement).className || ''} ${p}=${cs.getPropertyValue(p)} (hue ${hue.toFixed(0)}°)`);
         }
       }
       return bad;

@@ -201,3 +201,19 @@ Newest entries last. Each entry says what was done, what went wrong, and what wa
 
 **Not done.** See `TASKS.md` §2i: Firefox, Safari, real phones, other GPUs, a screen-reader pass, a licence; GitHub Pages has to be switched on by the owner.
 
+
+## 2026-12-22 — The game around the observatory (first COSMOS release)
+
+**Scope.** "Do COSMOS without green, cyan, blue accents. Follow a simple premium typography, follow videogame style interface and make the overall UI/UX feel like a AAA game", then "see this as your test, use your creativity and bring life to this idea" and "do work on sounds at every aspect" (with four pictures of game menus and a type specimen). Decisions D-22, D-23, P-32 – P-37. The name stays THE SINGULARITY.
+
+**Built.** A title screen, main menu and star chart over the live black hole, with a warp between places; a pause menu, missions, codex (21 entries at three levels), settings and credits; 14 objectives, XP and ranks, saved on the device with export and reset; a **Sol System** (JPL approximate elements, light-time signals, Mars opposition) and a **Gravity Lab** (Newtonian N-body, drag to launch, five arrangements); a typeface of my own (`scripts/make-font.mjs`); synthesised sound for every control and event and a score for each place. The black hole itself is unchanged; its interface moved to warm accents.
+
+**Choices worth knowing.** The black hole behind the menus is drawn in blackbody colours under a warm sky, because an emerald title screen would have broken the no-green request at once; inside the observatory the default is still Emerald, your first direction (Q-08). Planets keep their real colours, so Earth, Uranus and Neptune are blue: the rule is applied to the interface, not to nature.
+
+**What looking at it found.** (1) The chart's course line ran through an uncharted signal; the curve now bends away from other places. (2) The inner planets sat on top of one another under a bright asteroid belt: closer framing, a dimmer belt, and labels that give way instead of overlapping. (3) Clicking the lab's canvas drew a focus ring around the whole screen. (4) Escape that closed a menu could also open the pause menu. (5) The codex overstated two things (blackbody colour as if it were the default; the integrator as symplectic with its variable step); reworded.
+
+**What the tests then found, and the fixes.** (6) A first visit to the Sol System froze the page for 8.7 s while Direct3D compiled the planet shader: its hash noise was inlined at dozens of places. The noise now comes from a 64³ texture and the shaders compile in the background; a cold first visit went from 10.6 s to 2.0 s. (7) On upright phones the mode tabs lay over the menu button, so a touch player could not leave the observatory; narrow screens now give the tabs their own row, and the screen audit checks that nothing covers a button. (8) The star-chart card on upright phones and the planet card on sideways phones were too tall. (9) Four notices stacked over the view on arrival; now two show at a time, they wait while a menu is open, and they sit clear of the cards on phones. (10) Flying to an outer planet showed its night side; the camera now arrives on the day side.
+
+**Size.** JavaScript grew from 281 to 327 kB gzip (26 kB of it loads only when a place is visited), over the 310 kB guard set in Milestone 09; the guard is now 350 kB.
+
+**Not done.** The other places of the proposal (shown as unresolved); a walkable hub; story missions; review of the codex text by anyone else; real phones; and **nobody has heard the sound** — it is measured (audible, not clipping), not judged.

@@ -52,6 +52,7 @@ export interface BlackHoleUniforms {
   uSpin: IUniform<number>;
   uShadowTab: IUniform<Vector4[]>;
   uStarfield: IUniform<number>;
+  uSkyWarm: IUniform<number>;
   uDebugMode: IUniform<number>;
   uLensing: IUniform<number>;
   uDisk: IUniform<number>;
@@ -152,6 +153,7 @@ export class BlackHoleMaterial extends ShaderMaterial {
         uSpin: { value: 0 },
         uShadowTab: { value: Array.from({ length: constants.shadowTableSize / 4 }, () => new Vector4(0.1, 0.1, 0.1, 0.1)) },
         uStarfield: { value: 1 },
+        uSkyWarm: { value: 0 },
         uDebugMode: { value: 0 },
         uLensing: { value: 1 },
         uDisk: { value: 1 },
